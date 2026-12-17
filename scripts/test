@@ -511,7 +511,8 @@ ok
 case=skills-build
 # the build stage and its agents: each tree carries its tool's mechanics; the Codex agents are the
 # four-key TOML shape and the read-only roles state the rule Codex can't sandbox
-holds codex/skills/build/SKILL.md spawn_agent close_agent update_plan max_concurrent_threads_per_session
+holds codex/skills/build/SKILL.md spawn_agent close_agent update_plan max_concurrent_threads_per_session \
+  'max_concurrent_threads_per_session <T | unset>'
 lacks codex/skills/build/SKILL.md TaskCreate TodoWrite SendMessage /amp-steps CLAUDE_PLUGIN_ROOT
 holds skills/build/SKILL.md TaskCreate
 lacks skills/build/SKILL.md spawn_agent

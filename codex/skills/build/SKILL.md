@@ -112,8 +112,8 @@ and count as one task in scheduling.
   is also at most half the session's `agents.max_concurrent_threads_per_session` (legacy
   `agents.max_threads`), rounded down and at least 1, read from the project's `.codex/config.toml`,
   else `$CODEX_HOME/config.toml` (default `~/.codex`). When the setting is unset, use 1
-  (sequential): its default isn't documented. Ledger any other cap the setting lowers as
-  `Ruling: cap <C> — max_concurrent_threads_per_session <T> — a slower build if more threads were free`.
+  (sequential): its default isn't documented. Ledger a cap the setting lowers, or its absence, as
+  `Ruling: cap <C> — max_concurrent_threads_per_session <T | unset> — a slower build if more threads were free`.
 - **Ready** (a task, against a set F of tasks in flight) = not started, not dropped, every
   `Depends on` task **complete** (merged into the phase branch, never merely `DONE`), and no
   exclusive pair with any task in F.
