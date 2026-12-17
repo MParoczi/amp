@@ -529,7 +529,8 @@ Layout: `.claude-plugin/` (the Claude manifest and the marketplace both tools re
 `hooks/` (the hooks module `register.tsx` for the routing, the panes, the run hooks and the
 guards; `amp-hook.ts`, the Node entry for Codex's hooks and the skills' CLI calls; `run.ts`, the
 ledger parser; `guard.ts`, the guardrails and read-only rules; `sync.ts`, the sync; `steps.ts`,
-the step-table editor; their tests; and `sounds/`, the alert sound). The editor types for the
+the step-table editor; their tests; `package.json`, which keeps them ES modules under any
+parent `package.json`; and `sounds/`, the alert sound). The editor types for the
 hooks module appear in `.claude-plugin/types/` the first time a session loads the folder with
 `--plugin-dir`. That folder is git-ignored.
 

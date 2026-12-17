@@ -480,6 +480,13 @@ if command -v powershell.exe > /dev/null; then
   printf '%s\r\n' "$w" > "$tmp/hook.ps1"
   via powershell powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(cygpath -w "$tmp/hook.ps1")"
 fi
+# an ancestor package.json with "type": "commonjs" doesn't turn the hooks into CommonJS
+mkdir -p "$tmp/cjs/amp"
+printf '{ "type": "commonjs" }\n' > "$tmp/cjs/package.json"
+cp -R "$ROOT/hooks" "$tmp/cjs/amp/hooks"
+HOOK=$tmp/cjs/amp/hooks/amp-hook.ts
+hook pre-tool-use <<< "$in"; has 'under a commonjs package' "$DENY"
+HOOK=$ROOT/hooks/amp-hook.ts
 ok
 
 case=manifests

@@ -32,7 +32,8 @@
   the Claude tree (`skills/`, `agents/`) and the Codex tree (`codex/`); `scripts/render --check`
   and `scripts/test` fail on drift or on one tool's mechanics in the other's tree.
 - The hooks modules use `.ts` import specifiers so Claude Code's mods loader and Node read the
-  same files; the session-start toast reports the sync's notes.
+  same files, and `hooks/package.json` keeps them ES modules under a parent `package.json` that
+  says CommonJS; the session-start toast reports the sync's notes.
 
 ## 2.1.0 — 2026-11-15
 
