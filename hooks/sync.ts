@@ -49,7 +49,7 @@ async function state(io: SyncIo, rel: string): Promise<State> {
   if (code !== 0) return 'dirty'                         // unknown: never overwritten, never committed
   if (out.startsWith('??')) return 'untracked'
   if (out.trim() !== '') return 'dirty'
-  return (await io.git('check-ignore', '-q', '--', rel)).code === 0 ? 'untracked' : 'clean'
+  return (await io.git('check-ignore', '-q', '--', rel)).code === 1 ? 'clean' : 'untracked'   // 0 ignored, 1 not, else unknown
 }
 
 /** Why an existing file the pass rewrites must stay uncommitted; undefined when it was clean (or is new). */
@@ -71,13 +71,15 @@ async function put(pass: Pass, rel: string, text: string, why: string, hold?: st
 /** When the file was last edited, in seconds: mtime when not clean, else its last commit that is not a sync commit (R6), else 0. */
 async function editTime(io: SyncIo, rel: string, was: State): Promise<number> {
   if (was !== 'clean') return ((await io.mtimeMs(at(io.root, rel))) ?? 0) / 1000
-  const { out } = await io.git('log', '-1', '--format=%ct', '--invert-grep', '--grep=^chore(amp): sync', '--', rel)
+  // the flavour and signature flags are pinned so grep.patternType and log.showSignature can't change the answer
+  const { out } = await io.git('log', '-1', '--no-show-signature', '--format=%ct', '--basic-regexp', '--invert-grep', '--grep=^chore(amp): sync', '--', rel)
   return Number(out.trim()) || 0
 }
 
 /** Whether CLAUDE.md and AGENTS.md had the same blob in one of the recent commits that touched either (R5). */
 async function everEqual(io: SyncIo): Promise<boolean> {
   // lean: looks at the last 20 commits touching either file; a pair equal only before that stops once, until made equal
+  // lean: compares raw blob ids, not LF-normalized text; a pair equal only up to CRLF fails safe (a stop), until committed equal
   const { out } = await io.git('log', '-n', '20', '--format=%H', '--', 'CLAUDE.md', 'AGENTS.md')
   for (const sha of out.split(/\s+/).filter(Boolean)) {
     const blobs = await io.git('rev-parse', `${sha}:CLAUDE.md`, `${sha}:AGENTS.md`)
@@ -126,7 +128,7 @@ async function ensureClaude(pass: Pass): Promise<void> {
     try {
       settings = JSON.parse(text)
     } catch {
-      settings = undefined
+      return void pass.notes.push(`${rel} is not valid JSON; left alone`)
     }
   }
   if (!isObject(settings)) return void pass.notes.push(`${rel} is not a JSON object; left alone`)
@@ -190,9 +192,9 @@ async function noCommit(pass: Pass): Promise<string | undefined> {
   const { io } = pass
   if (!pass.repo) return 'not a git repository'
   if ((await io.git('rev-parse', '--verify', '-q', 'HEAD')).code !== 0) return 'the repository has no commits yet'
-  for (const name of ['MERGE_HEAD', 'rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD']) {
+  for (const name of ['MERGE_HEAD', 'rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG']) {
     const { code, out } = await io.git('rev-parse', '--git-path', name)
-    if (code === 0 && (await io.mtimeMs(gitPath(io, out))) !== undefined) return 'a merge, rebase or cherry-pick is in progress'
+    if (code === 0 && (await io.mtimeMs(gitPath(io, out))) !== undefined) return 'a merge, rebase, cherry-pick, revert or bisect is in progress'
   }
   return undefined
 }
@@ -205,7 +207,11 @@ async function commit(pass: Pass): Promise<void> {
   if (blocked !== undefined) return void pass.notes.push(`nothing committed: ${blocked}`)
   const paths: string[] = []
   for (const rel of pass.wrote) {
-    const hold = pass.holds.get(rel) ?? ((await io.git('check-ignore', '-q', '--', rel)).code === 0 ? 'git ignores it' : undefined)
+    let hold = pass.holds.get(rel)
+    if (hold === undefined) {
+      const { code } = await io.git('check-ignore', '-q', '--', rel)   // 0 ignored, 1 not, else unknown: held
+      hold = code === 1 ? undefined : code === 0 ? 'git ignores it' : 'git check-ignore failed'
+    }
     if (hold === undefined) paths.push(rel)
     else pass.notes.push(`${rel} left uncommitted: ${hold}`)
   }
