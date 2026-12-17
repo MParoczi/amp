@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { parseLedger, planTaskCount, resumeText, statusDetail, statusText } from './run'
+import { activeRun, latestRun, parseLedger, planTaskCount, resumeText, stageAlert, statusDetail, statusText } from './run.ts'
 
 const LEDGER = '.amp/04-x/progress.md'
 
@@ -131,5 +131,39 @@ describe('amp ledger parser', () => {
     expect(text).toContain('feature/04-x')
     expect(text).toContain('docs/amp/plans/p.md')
     expect(text).toContain('Task 3a: fix round 2/5')
+  })
+
+  test('Tool: lines give the tool that last worked on the run; other values are ignored', async () => {
+    expect(parseLedger('k', LEDGER, 'Tool: codex\nStage: build\nTool: claude\n').tool).toBe('claude')
+    expect(parseLedger('k', LEDGER, 'Tool: codex\nTool: vim\n').tool).toBe('codex')
+    expect(parseLedger('k', LEDGER, 'Tool: vim\n').tool).toBeUndefined()
+    expect(parseLedger('k', LEDGER, FIXTURE).tool).toBeUndefined()
+  })
+
+  test('latestRun is the newest of any stage; activeRun the newest not merged', async () => {
+    const older = { run: parseLedger('old', LEDGER, 'Stage: build'), mtimeMs: 100 }
+    const merged = { run: parseLedger('new', LEDGER, 'Stage: merged — https://x/pr/5'), mtimeMs: 200 }
+    expect(latestRun([older, merged])?.key).toBe('new')
+    expect(activeRun([older, merged])?.key).toBe('old')
+    expect(activeRun([merged])).toBeUndefined()
+    expect(latestRun([])).toBeUndefined()
+  })
+
+  test('stageAlert gives the gate, stopped and merged toasts, nothing for other stages', async () => {
+    expect(stageAlert(parseLedger('k', LEDGER, 'Stage: gate'))).toBe('amp: grill summary ready — confirm to start the run')
+    expect(stageAlert(parseLedger('k', LEDGER, 'Stage: stopped — need gh auth login'))).toBe('amp stopped: need gh auth login')
+    expect(stageAlert(parseLedger('k', LEDGER, 'Stage: stopped'))).toBe('amp stopped')
+    expect(stageAlert(parseLedger('k', LEDGER, 'Stage: merged — https://x/pr/5'))).toBe('amp: merged — https://x/pr/5')
+    for (const stage of ['grill', 'design', 'plan', 'build', 'ship']) expect(stageAlert(parseLedger('k', LEDGER, `Stage: ${stage}`))).toBeUndefined()
+  })
+
+  test('the resume section names the other tool when it worked on the run last', async () => {
+    const handoff = "Last worked on in codex; agent sessions from there can't be resumed: use fresh agents and the checker fallback."
+    const run = parseLedger('k', LEDGER, `${FIXTURE}\r\nTool: codex`)
+    expect(resumeText(run, 'claude')).toContain(handoff)
+    expect(resumeText(run, 'codex')).not.toContain('Last worked on')
+    expect(resumeText(run)).not.toContain('Last worked on')
+    expect(resumeText(parseLedger('k', LEDGER, `${FIXTURE}\r\nTool: claude`), 'claude')).not.toContain('Last worked on')
+    expect(resumeText(parseLedger('k', LEDGER, FIXTURE), 'claude')).not.toContain('Last worked on')
   })
 })

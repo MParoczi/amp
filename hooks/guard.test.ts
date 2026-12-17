@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { guardViolation, insideRoot, readOnlyViolation, roleOf, splitCommands, type GuardCtx, type ReadOnlyCall } from './guard'
+import { guardViolation, insideRoot, patchPaths, readOnlyViolation, roleOf, roleOfType, splitCommands, type GuardCtx, type ReadOnlyCall } from './guard.ts'
 
 const FEATURE: GuardCtx = { branch: 'feature/04-x', defaultBranch: 'main' }
 const ON_MAIN: GuardCtx = { branch: 'main', defaultBranch: 'main' }
@@ -186,5 +186,34 @@ describe('amp read-only roles', () => {
     expect(roleOf(agents, 'a2', 'amp')).toBeUndefined()
     expect(roleOf(agents, 'a3', 'amp')).toBeUndefined()
     expect(roleOf(agents, 'zz', 'amp')).toBeUndefined()
+  })
+
+  test('roleOfType: amp-<role> (Codex) and amp:<role> (Claude) name a read-only role', () => {
+    expect(roleOfType('amp-scout')).toBe('scout')
+    expect(roleOfType('amp:checker')).toBe('checker')
+    expect(roleOfType('amp-reviewer')).toBe('reviewer')
+    expect(roleOfType('amp-implementer')).toBeUndefined()
+    expect(roleOfType(undefined)).toBeUndefined()
+    expect(roleOfType('reviewer')).toBeUndefined()
+  })
+
+  test('patchPaths: every added, updated, deleted and moved path, in order', () => {
+    const patch = [
+      '*** Begin Patch',
+      '*** Add File: docs/new.md',
+      '+hello',
+      '*** Update File: src/a.ts',
+      '@@',
+      '-x',
+      '+y',
+      '*** Update File: src/old.ts',
+      '*** Move to: src/new.ts',
+      '@@',
+      ' z',
+      '*** Delete File: C:\\repo\\gone.ts',
+      '*** End Patch',
+    ].join('\r\n')
+    expect(patchPaths(patch)).toEqual(['docs/new.md', 'src/a.ts', 'src/old.ts', 'src/new.ts', 'C:\\repo\\gone.ts'])
+    expect(patchPaths('')).toEqual([])
   })
 })

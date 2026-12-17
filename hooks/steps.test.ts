@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { STEPS, STEP_HELP, hasStepRows, readSteps, setStep } from './steps'
+import { STEPS, STEP_HELP, hasStepRows, readSteps, setStep } from './steps.ts'
 
 /** The block a change writes when there is no file (spec §5.1). */
 const BLOCK = '## amp configuration\n\n| Key | Value |\n|---|---|\n| Grill | on |\n| Tests | on |\n| Document reviews | on |\n| Task reviews | on |\n| Final review | on |\n| CI | on |\n'

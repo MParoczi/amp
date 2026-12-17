@@ -4,14 +4,17 @@
  */
 
 export type Stage = 'grill' | 'gate' | 'design' | 'plan' | 'build' | 'ship' | 'merged' | 'stopped' | 'unknown'
+export type Tool = 'claude' | 'codex'
 export type TaskRow = { id: string; state: 'started' | 'fixing' | 'complete' | 'dropped'; text: string; round?: number; worktree?: string }
 export type Run = {
   key: string; ledgerPath: string; stage: Stage; note: string; branch?: string; planPath?: string
   tasks: TaskRow[]; parked: number; rulings: number
   fallbacks: string[]; parallelOff?: string; off?: string[]; tail: string[]   // tail = last 5 non-blank lines
+  tool?: Tool   // the tool that last started or resumed the run
 }
 
 const STAGES: readonly Stage[] = ['grill', 'gate', 'design', 'plan', 'build', 'ship', 'merged', 'stopped']
+const TOOLS: readonly Tool[] = ['claude', 'codex']
 
 /** Applies a task line to its row (spec §5.6): a line of known form sets the state, any other only the text. */
 function applyTaskLine(row: TaskRow, text: string): void {
@@ -60,6 +63,7 @@ export function parseLedger(key: string, ledgerPath: string, text: string): Run 
     else if ((value = after(line, 'Fallback: '))) run.fallbacks.push(value)
     else if ((value = after(line, 'Parallel: off — '))) run.parallelOff = value
     else if ((value = after(line, 'Off: '))) run.off = value === 'none' ? [] : value.split(', ')
+    else if ((value = after(line, 'Tool: ')) && TOOLS.includes(value as Tool)) run.tool = value as Tool
   }
   run.tail = lines.slice(-5)
   return run
@@ -92,8 +96,33 @@ export function statusText(run: Run, total?: number): string {
   return `amp ${run.key} · ${run.stage}${statusDetail(run, total)}`
 }
 
-/** The system-prompt section that tells a resumed session this branch has an unfinished run. */
-export function resumeText(run: Run): string {
+type Candidate = { run: Run; mtimeMs: number }
+
+/** The run of the newest ledger, any stage (the first of a tie). */
+export function latestRun(candidates: Candidate[]): Run | undefined {
+  let newest: Candidate | undefined
+  for (const c of candidates) if (newest === undefined || c.mtimeMs > newest.mtimeMs) newest = c
+  return newest?.run
+}
+
+/** The active run (spec §5.2): the newest ledger whose stage isn't merged. */
+export function activeRun(candidates: Candidate[]): Run | undefined {
+  return latestRun(candidates.filter(c => c.run.stage !== 'merged'))
+}
+
+/** The alert a run's stage change to gate, stopped or merged raises. */
+export function stageAlert(run: Run): string | undefined {
+  if (run.stage === 'gate') return 'amp: grill summary ready — confirm to start the run'
+  if (run.stage === 'stopped') return run.note ? `amp stopped: ${run.note}` : 'amp stopped'
+  if (run.stage === 'merged') return `amp: merged — ${run.note}`
+  return undefined
+}
+
+/**
+ * The system-prompt section that tells a resumed session this branch has an unfinished run. When
+ * another tool than `current` worked on it last, its agent sessions can't be resumed here.
+ */
+export function resumeText(run: Run, current?: Tool): string {
   const last = run.tasks.at(-1)
   return [
     `# amp run in progress (${run.key})`,
@@ -102,6 +131,7 @@ export function resumeText(run: Run): string {
     run.branch && `Branch: ${run.branch}`,
     run.planPath && `Plan: ${run.planPath}`,
     last && `Last task line: Task ${last.id}: ${last.text}`,
+    current && run.tool && run.tool !== current && `Last worked on in ${run.tool}; agent sessions from there can't be resumed: use fresh agents and the checker fallback.`,
     `An unfinished amp run owns this branch. When the user asks to continue, resume it with amp:phase ${run.key}: the ledger and git log are the ground truth. Don't start unrelated work on this branch without saying so.`,
   ].filter(Boolean).join('\n')
 }

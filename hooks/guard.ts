@@ -175,6 +175,16 @@ export function roleOf(agents: readonly { id: string; type: string }[], agentId:
   return READ_ONLY.find(role => type === `${plugin}:${role}`)
 }
 
+/** The read-only role an agent type names without an agent list: `amp-<role>` (Codex) or `amp:<role>` (Claude). */
+export function roleOfType(type: string | undefined): ReadOnlyRole | undefined {
+  return READ_ONLY.find(role => type === `amp-${role}` || type === `amp:${role}`)
+}
+
+/** The paths an `apply_patch` patch touches: its Add, Update and Delete File lines and Move to targets, in order. */
+export function patchPaths(patch: string): string[] {
+  return [...patch.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): *(\S.*?)\s*$/gm)].map(m => m[1] ?? '')
+}
+
 /** A path, absolute, `/`-separated, with `.` and `..` collapsed. */
 function resolve(path: string, cwd: string): string {
   const slashed = path.replace(/\\/g, '/')

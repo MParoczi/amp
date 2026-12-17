@@ -1,8 +1,8 @@
 import type { EngineInterface, PluginOptions, Register, RenderPropsOf, ThemeKey, ToolCallInput } from 'claude-code'
 
-import { guardViolation, readOnlyViolation, roleOf } from './guard'
-import { parseLedger, planTaskCount, resumeText, statusDetail, statusText, type Run, type Stage } from './run'
-import { STEPS, STEP_HELP, hasStepRows, readSteps, setStep, type Step, type Switch } from './steps'
+import { guardViolation, readOnlyViolation, roleOf } from './guard.ts'
+import { activeRun, parseLedger, planTaskCount, resumeText, stageAlert, statusDetail, statusText, type Run, type Stage } from './run.ts'
+import { STEPS, STEP_HELP, hasStepRows, readSteps, setStep, type Step, type Switch } from './steps.ts'
 
 /*
  * amp model routing. The plugin's `userConfig` holds one model per task type (the `/config` rows
@@ -114,14 +114,6 @@ function alert($: EngineInterface, text: string) {
   $.audio.play({ asset: 'hooks/sounds/alert.wav' }).catch(() => {})
 }
 
-/** The toast a run's stage change to gate, stopped or merged raises. */
-function stageAlert(run: Run): string | undefined {
-  if (run.stage === 'gate') return 'amp: grill summary ready — confirm to start the run'
-  if (run.stage === 'stopped') return run.note ? `amp stopped: ${run.note}` : 'amp stopped'
-  if (run.stage === 'merged') return `amp: merged — ${run.note}`
-  return undefined
-}
-
 /** Alerts each candidate run whose stage changed since the last check; a merged run is still a candidate here. */
 function checkStages($: EngineInterface) {
   for (const { run } of ledgers.values()) {
@@ -171,7 +163,6 @@ async function scan($: EngineInterface): Promise<Run | undefined> {
   if (root === undefined) return undefined
   const entries = await $.fs.list(`${root}/.amp`).catch(() => [])
   const seen = new Map<string, { mtimeMs: number; run: Run }>()
-  let newest: { mtimeMs: number; run: Run } | undefined
   for (const entry of entries) {
     if (entry.kind !== 'dir') continue
     const path = `${root}/.amp/${entry.name}/progress.md`
@@ -183,13 +174,12 @@ async function scan($: EngineInterface): Promise<Run | undefined> {
         known = { mtimeMs, run: parseLedger(entry.name, `.amp/${entry.name}/progress.md`, await $.fs.read(path)) }
       }
       seen.set(path, known)
-      if (known.run.stage !== 'merged' && (newest === undefined || known.mtimeMs > newest.mtimeMs)) newest = known
     } catch {
       // unreadable: skipped, the other candidates still count (spec §6)
     }
   }
   ledgers = seen
-  return newest?.run
+  return activeRun([...seen.values()])
 }
 
 /** Shows the active run: redraws the run row (gone when there is none) and the panes. */
@@ -347,7 +337,7 @@ export const register: Register = (on, options) => {
     const text = routingText(options, $.plugin.name, await $.session.model())
     const sections = [...composed.sections, { id: `${$.plugin.name}:routing`, text, scope: 'session' as const }]
     const run = await resumable($)
-    if (run) sections.push({ id: `${$.plugin.name}:resume`, text: resumeText(run), scope: 'session' as const })
+    if (run) sections.push({ id: `${$.plugin.name}:resume`, text: resumeText(run, 'claude'), scope: 'session' as const })
     return { sections }
   })
 

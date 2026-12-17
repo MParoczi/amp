@@ -1,8 +1,8 @@
 import { describe, expect, test, type Engine } from 'claude-code/testing'
 import type { AgentInfo, FsEntry, On } from 'claude-code'
 
-import { parseLedger, statusText } from './run'
-import { STEPS, STEP_HELP, setStep } from './steps'
+import { parseLedger, statusText } from './run.ts'
+import { STEPS, STEP_HELP, setStep } from './steps.ts'
 
 /*
  * The host the run hooks see. The kit has no fs, network or process: these test hooks sit beneath

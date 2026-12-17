@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { aliasFor, configured, routingText, spawnModel } from './register'
+import { aliasFor, configured, routingText, spawnModel } from './register.tsx'
 
 const SPAWNED = { agentId: 'a1' }
 const PARENT = 'claude-parent-1'
