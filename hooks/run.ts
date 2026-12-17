@@ -16,7 +16,7 @@ export type Run = {
 /** The largest ledger the hooks read; a bigger one is skipped (spec §6). */
 export const MAX_LEDGER = 4 * 1024 * 1024
 
-const STAGES: readonly Stage[] =['grill', 'gate', 'design', 'plan', 'build', 'ship', 'merged', 'stopped']
+const STAGES: readonly Stage[] = ['grill', 'gate', 'design', 'plan', 'build', 'ship', 'merged', 'stopped']
 const TOOLS: readonly Tool[] = ['claude', 'codex']
 
 /** Applies a task line to its row (spec §5.6): a line of known form sets the state, any other only the text. */
