@@ -135,7 +135,7 @@ function guardDeny(command: string, cwd: string, root: string): string | undefin
 function preToolUse(input: Payload): object | undefined {
   const tool = str(input.tool_name) ?? ''
   const command = str(isObject(input.tool_input) ? input.tool_input.command : undefined)
-  if (command === undefined || !['Bash', 'PowerShell', 'apply_patch'].includes(tool)) return undefined
+  if (command === undefined || !['Bash', 'apply_patch'].includes(tool)) return undefined
   const cwd = str(input.cwd) ?? process.cwd()
   const root = rootOf(cwd)
   const role = roleOfType(str(input.agent_type))
@@ -143,32 +143,37 @@ function preToolUse(input: Payload): object | undefined {
   return deny ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: deny } } : undefined
 }
 
-/** SessionStart: the sync (reporting only on the default branch or a run's branch, R7), then the resume text. */
+/**
+ * SessionStart: the sync, reporting only on the default branch, a detached HEAD or a branch an unmerged
+ * run owns (R7), then the owning run's resume text.
+ */
 async function sessionStart(input: Payload): Promise<object | undefined> {
   const root = rootOf(str(input.cwd) ?? process.cwd())
   const branch = gitText(root, 'branch', '--show-current')
   const defaultBranch = defaultBranchOf(root)
-  const run = activeRun(candidates(root))
-  const owned = run !== undefined && branch !== undefined && branch === (run.branch ?? defaultBranch) ? run : undefined
-  const result = await runSync(nodeIo(root), { mode: branch === defaultBranch || owned ? 'report' : 'commit' })
+  const owned = branch === undefined ? undefined : activeRun(candidates(root).filter(c => branch === (c.run.branch ?? defaultBranch)))
+  const result = await runSync(nodeIo(root), { mode: branch === undefined || branch === defaultBranch || owned ? 'report' : 'commit' })
   const notes = [...result.notes]
-  if (result.wrote.some(path => INSTRUCTIONS.includes(path))) notes.push('restart to load the new instruction file')
+  if (result.wrote.includes('AGENTS.md')) notes.push('restart to load the new instruction file')
   const output: Record<string, unknown> = {}
   if (owned) output.hookSpecificOutput = { hookEventName: 'SessionStart', additionalContext: resumeText(owned, 'codex') }
   if (notes.length > 0) output.systemMessage = `amp sync: ${notes.join('; ')}`
   return Object.keys(output).length > 0 ? output : undefined
 }
 
-/** Stop: the newest ledger's gate, stopped or merged alert, once per stage (stamp `.amp/<key>/.alerted`). */
+/**
+ * Stop: the newest ledger's stage is recorded in `.amp/<key>/.alerted`; a change to gate, stopped or
+ * merged raises its alert, so a run that stops again after resuming alerts again.
+ */
 function stop(input: Payload): object | undefined {
   const root = rootOf(str(input.cwd) ?? process.cwd())
   const run = latestRun(candidates(root))
-  const text = run && stageAlert(run)
-  if (!run || !text) return undefined
+  if (!run) return undefined
   const stamp = `${root}/.amp/${run.key}/.alerted`
   if (read(stamp)?.trim() === run.stage) return undefined
   writeFileSync(stamp, `${run.stage}\n`)
-  return { systemMessage: text }
+  const text = stageAlert(run)
+  return text ? { systemMessage: text } : undefined
 }
 
 /** `sync`: the sync pass in the current directory's project; exit 1 when the mirror stopped. */
@@ -176,7 +181,7 @@ async function sync(args: string[]): Promise<number> {
   const opts: SyncOptions = {}
   for (const arg of args) {
     if (arg === '--init') opts.init = true
-    else if (arg === '--commit' || arg === '--write' || arg === '--report') opts.mode = arg === '--commit' ? 'commit' : arg === '--write' ? 'write' : 'report'
+    else if (['--commit', '--write', '--report'].includes(arg)) opts.mode = arg.slice(2) as SyncOptions['mode']
     else throw new Error(`unknown sync option ${arg}; ${USAGE}`)
   }
   const result = await runSync(nodeIo(rootOf(process.cwd())), opts)

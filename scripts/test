@@ -279,8 +279,9 @@ hook() {
   (cd "$repo" && node "$HOOK" "$@") > "$tmp/out" 2> "$tmp/err" || rc=$?
   out=$(cat "$tmp/out"); err=$(cat "$tmp/err")
 }
-# ptu TOOL COMMAND [AGENT]: a PreToolUse payload for $repo; COMMAND is a JSON string body (\n escapes)
-ptu() { printf '{"hook_event_name":"PreToolUse","cwd":"%s","tool_name":"%s","tool_input":{"command":"%s"}%s}' "$(native "$repo")" "$1" "$2" "${3:+,\"agent_type\":\"$3\"}"; }
+# ptu TOOL COMMAND [AGENT]: a PreToolUse payload whose cwd is $here, else $repo; COMMAND is a JSON
+# string body (\n escapes)
+ptu() { printf '{"hook_event_name":"PreToolUse","cwd":"%s","tool_name":"%s","tool_input":{"command":"%s"}%s}' "$(native "${here:-$repo}")" "$1" "$2" "${3:+,\"agent_type\":\"$3\"}"; }
 # event NAME: a payload of hook event NAME for $repo
 event() { printf '{"hook_event_name":"%s","source":"startup","stop_hook_active":false,"cwd":"%s"}' "$1" "$(native "$repo")"; }
 # has WHAT TEXT: the CLI exited 0 and printed TEXT
@@ -289,6 +290,11 @@ has() { [ "$rc" -eq 0 ] && case $out in *"$2"*) true ;; *) false ;; esac || fail
 quiet() { [ "$rc" -eq 0 ] && [ -z "$out" ] || fail "$1: rc $rc, out '$out', err '$err'"; }
 DENY='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"'
 PATCH='*** Begin Patch\n*** Update File: README.md\n@@\n-x\n+y\n*** End Patch\n'
+
+case=shared-modules
+# the tool-neutral modules run in Claude Code's mods runtime too, which has no Node API
+for f in sync run guard steps; do lacks "hooks/$f.ts" 'process.' 'node:' 'console.'; done
+ok
 
 case=hook-pre-tool-use
 mkrepo "$case"
@@ -302,6 +308,13 @@ hook pre-tool-use <<< "$(ptu Bash 'git push origin main')"; quiet 'push without 
 hook pre-tool-use <<< "$(ptu apply_patch "$PATCH" amp-reviewer)"; has 'reviewer patch' "${DENY}amp read-only: reviewer may not edit files"
 hook pre-tool-use <<< "$(ptu apply_patch "$PATCH")"; quiet 'patch without agent_type'
 hook pre-tool-use <<< "$(ptu apply_patch '*** Begin Patch\n*** Add File: .amp/r.md\n+r\n*** End Patch\n' amp-reviewer)"; quiet 'reviewer report under .amp/'
+hook pre-tool-use <<< "$(ptu apply_patch '*** Begin Patch\n*** Add File: .amp/r.md\n+r\n*** Update File: README.md\n@@\n-x\n+y\n*** End Patch\n' amp-reviewer)"
+has 'second path of a patch' "${DENY}amp read-only: reviewer may not edit files in the repository (README.md)"
+mkdir -p "$repo/sub"
+here=$repo/sub
+hook pre-tool-use <<< "$(ptu apply_patch '*** Begin Patch\n*** Update File: ../README.md\n@@\n-x\n+y\n*** End Patch\n' amp-checker)"; has 'a ../ path from a subdirectory' "${DENY}amp read-only: checker"
+hook pre-tool-use <<< "$(ptu apply_patch '*** Begin Patch\n*** Add File: ../../outside.md\n+o\n*** End Patch\n' amp-checker)"; quiet 'a path outside the repo'
+here=
 hook pre-tool-use <<< "$(ptu Bash 'git commit -m x' amp-scout)"; has 'scout commit' "${DENY}amp read-only: scout may not run git commit"
 hook pre-tool-use <<< "$(ptu Bash 'git log' amp-scout)"; quiet 'scout reads'
 hook pre-tool-use <<< "$(ptu mcp__fs__write 'git commit -m x' amp-scout)"; quiet 'unknown tool_name'
@@ -312,6 +325,10 @@ ok
 
 case=hook-session-start
 mkrepo "$case"
+# a newer unmerged run on another branch: the branch's own (older) run still owns it
+mkdir -p "$repo/.amp/05-y"
+printf 'Branch: feature/05-y\nStage: build\n' > "$repo/.amp/05-y/progress.md"
+touch -d '+1 minute' "$repo/.amp/05-y/progress.md"
 hook session-start <<< "$(event SessionStart)"
 has 'run owns the branch' '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"# amp run in progress (04-x)'
 [ ! -e "$repo/AGENTS.md" ] && [ ! -e "$repo/.codex" ] || fail "wrote while a run owns the branch"
@@ -326,6 +343,10 @@ head=$(g rev-parse HEAD)
 hook session-start <<< "$(event SessionStart)"
 has 'default branch' '"systemMessage":"amp sync: would write AGENTS.md'
 [ ! -e "$repo/AGENTS.md" ] && [ ! -e "$repo/.claude" ] && [ ! -e "$repo/.codex" ] && [ "$(g rev-parse HEAD)" = "$head" ] || fail "wrote on the default branch"
+g switch -q --detach
+hook session-start <<< "$(event SessionStart)"
+has 'detached HEAD' 'would write AGENTS.md'
+[ ! -e "$repo/AGENTS.md" ] && [ ! -e "$repo/.codex" ] && [ "$(g rev-parse HEAD)" = "$head" ] && [ -z "$(g branch --show-current)" ] || fail "wrote on a detached HEAD"
 g switch -q -c feature/y
 hook session-start <<< "$(event SessionStart)"
 has 'feature branch' 'restart to load the new instruction file'
@@ -333,6 +354,14 @@ case $out in *additionalContext*) fail "resume text for a branch no run owns" ;;
 [ "$(g rev-list --count main..HEAD)" -eq 1 ] && [ "$(g log -1 --format=%s)" = 'chore(amp): sync Claude Code and Codex files' ] || fail "want one sync commit"
 cmp -s "$repo/CLAUDE.md" "$repo/AGENTS.md" && g ls-files --error-unmatch AGENTS.md .claude/settings.json .codex/config.toml > /dev/null || fail "AGENTS.md or a config not committed"
 [ -z "$(g status --porcelain -- . ':!.amp')" ] || fail "left dirt: $(g status --porcelain)"
+# a new CLAUDE.md beside AGENTS.md needs no Codex restart
+mkrepo "$case-agents"
+rm -r "$repo/.amp"
+printf '# P\n\n## amp configuration\n' > "$repo/AGENTS.md"
+g add AGENTS.md; g commit -q --no-verify -m p
+hook session-start <<< "$(event SessionStart)"
+has 'only CLAUDE.md written' 'wrote CLAUDE.md'
+case $out in *restart*) fail "restart note for CLAUDE.md: '$out'" ;; esac
 ok
 
 case=hook-stop
@@ -343,6 +372,13 @@ printf 'Stage: gate\n' >> "$ledger"
 hook stop <<< "$(event Stop)"; has 'gate' '{"systemMessage":"amp: grill summary ready'
 [ "$(cat "$repo/.amp/04-x/.alerted")" = gate ] || fail "stamp is not gate"
 hook stop <<< "$(event Stop)"; quiet 'gate again'
+printf 'Stage: stopped — needs a token\n' >> "$ledger"
+hook stop <<< "$(event Stop)"; has 'stopped' 'amp stopped: needs a token'
+hook stop <<< "$(event Stop)"; quiet 'stopped again'
+printf 'Stage: build\n' >> "$ledger"
+hook stop <<< "$(event Stop)"; quiet 'resumed'
+printf 'Stage: stopped — needs a key\n' >> "$ledger"
+hook stop <<< "$(event Stop)"; has 'stopped after a resume' 'amp stopped: needs a key'
 printf 'Stage: merged — https://example.com/pr/1\n' >> "$ledger"
 hook stop <<< "$(event Stop)"; has 'merged' 'https://example.com/pr/1'
 ok
