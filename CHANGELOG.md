@@ -8,7 +8,7 @@
   run the guardrails, the read-only roles (when the payload names the agent), the resume note and
   the alerts through one Node entry, `hooks/amp-hook.ts` (Node ≥ 22.18). `$amp:run`,
   `$amp:steps` and `$amp:models` stand in for the panes; model pins live in the personal,
-  never-committed `.codex/amp.json`. No `codex` binary was available: the Codex side is verified
+  never-committed `.codex/amp.json`, which `$amp:models` creates itself when missing. No `codex` binary was available: the Codex side is verified
   against Codex's documented contract by unit and CLI tests only. On Windows, Git's `bin`
   directory must come before the Windows system folder on `PATH`, or amp:phase calls Git Bash's
   `bash.exe` itself when `bash` is WSL's.

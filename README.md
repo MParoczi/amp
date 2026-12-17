@@ -370,7 +370,8 @@ The six task types are set per tool, and amp never copies a pin from one to the 
 model names differ. Claude Code reads them from the plugin's settings (`/amp-models`, see
 [Choosing the models](#choosing-the-models)). Codex reads them from `.codex/amp.json`:
 `{"models": {"reviewer": "<model>", …}}`, where `null` or a missing key means the session model.
-`$amp:models` shows and edits it. Effort comes from the agent files: high for the reviewer and the
+`$amp:models` shows and edits it, and creates it (with its `info/exclude` line) when you set a pin
+before any sync has, on any branch. Effort comes from the agent files: high for the reviewer and the
 implementer, medium for the checker and the scout.
 
 ## amp on Codex

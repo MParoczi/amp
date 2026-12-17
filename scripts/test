@@ -587,6 +587,9 @@ for s in run:'amp-hook.ts" run' steps:'amp-hook.ts" steps' models:.codex/amp.jso
   [ "$keys" = 'name description ' ] || fail "$f: frontmatter keys are '$keys'"
   grep -qxF "name: $n" "$ROOT/$f" || fail "$f: name is not $n"
 done
+# $amp:models creates its own file and exclude line, on any branch, without a sync
+holds codex/skills/models/SKILL.md 'git rev-parse --git-path info/exclude' '"fallback": null'
+lacks codex/skills/models/SKILL.md 'sync --init' 'default branch'
 ok
 
 case=tree-purity
