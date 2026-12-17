@@ -18,10 +18,10 @@ export type SyncOptions = { init?: boolean; mode?: 'write' | 'commit' | 'report'
 export type SyncResult = { wrote: string[]; committed: boolean; notes: string[]; stopped?: string }
 
 type State = 'clean' | 'dirty' | 'untracked'
-/** One sync pass: what it wrote (relative paths), why each written path must stay uncommitted, its notes. */
+/** One sync pass: what it wrote (relative paths) or, reporting, would write; why each written path must stay uncommitted; its notes. */
 type Pass = {
   io: SyncIo; mode: 'write' | 'commit' | 'report'; repo: boolean
-  wrote: string[]; holds: Map<string, string | undefined>; notes: string[]; stopped?: string; committed: boolean
+  wrote: string[]; would: string[]; holds: Map<string, string | undefined>; notes: string[]; stopped?: string; committed: boolean
 }
 
 const MESSAGE = 'chore(amp): sync Claude Code and Codex files'
@@ -71,9 +71,9 @@ async function holdOf(pass: Pass, rel: string, existing: string | undefined): Pr
   return was === 'clean' ? undefined : was === 'dirty' ? 'it had uncommitted changes' : 'it is untracked'
 }
 
-/** Writes one file (or, in report mode, notes that it would). */
+/** Writes one file (or, in report mode, records that it would). */
 async function put(pass: Pass, rel: string, text: string, why: string, hold?: string): Promise<void> {
-  if (pass.mode === 'report') return void pass.notes.push(`would write ${rel}: ${why}`)
+  if (pass.mode === 'report') return void pass.would.push(rel)
   await pass.io.write(at(pass.io.root, rel), text)
   pass.wrote.push(rel)
   pass.holds.set(rel, hold)
@@ -197,7 +197,7 @@ async function ensureCodex(pass: Pass): Promise<void> {
   const exclude = gitPath(io, out)
   const text = (await io.read(exclude)) ?? ''
   if (text.split(/\r?\n/).some(line => line.trim() === EXCLUDED || line.trim() === AMP_JSON)) return
-  if (pass.mode === 'report') return void pass.notes.push(`would add ${EXCLUDED} to ${exclude}`)
+  if (pass.mode === 'report') return void pass.would.push(out.trim())
   await io.write(exclude, `${text}${text === '' || text.endsWith('\n') ? '' : '\n'}${EXCLUDED}\n`)
   pass.notes.push(`added ${EXCLUDED} to ${exclude}`)
 }
@@ -248,8 +248,12 @@ async function step(pass: Pass, name: string, work: () => Promise<void>): Promis
   }
 }
 
+/** A path compared as a directory: '/'-separated, no trailing separator, the drive letter lowercase. */
+const dirKey = (path: string) => path.replace(/\\/g, '/').replace(/\/+$/, '').replace(/^[A-Z]:/, drive => drive.toLowerCase())
+
 /** The sync pass (spec §5.2): gate, mirror, ensure Claude, ensure Codex, commit. */
 export async function runSync(io: SyncIo, opts: SyncOptions = {}): Promise<SyncResult> {
+  if (dirKey(io.root) === dirKey(io.pluginRoot)) return { wrote: [], committed: false, notes: [] }   // the plugin developing itself
   const claude = await io.read(at(io.root, 'CLAUDE.md'))
   const agents = await io.read(at(io.root, 'AGENTS.md'))
   const configured = [claude, agents].some(text => text?.split(/\r?\n/).some(line => HEADING.test(line)))
@@ -258,12 +262,13 @@ export async function runSync(io: SyncIo, opts: SyncOptions = {}): Promise<SyncR
   if (!amp) return { wrote: [], committed: false, notes: [] }
   const pass: Pass = {
     io, mode: opts.mode ?? 'commit', repo: (await io.mtimeMs(at(io.root, '.git'))) !== undefined,
-    wrote: [], holds: new Map(), notes: [], committed: false,
+    wrote: [], would: [], holds: new Map(), notes: [], committed: false,
   }
   await step(pass, 'mirroring CLAUDE.md and AGENTS.md', () => mirror(pass, claude, agents))
   await step(pass, 'ensuring .claude/settings.json', () => ensureClaude(pass))
   await step(pass, 'ensuring the .codex files', () => ensureCodex(pass))
   await step(pass, 'the sync commit', () => commit(pass))
+  if (pass.would.length > 0) pass.notes.push(`would write: ${pass.would.join(', ')} — amp:phase does it on its branch`)
   const result: SyncResult = { wrote: pass.wrote, committed: pass.committed, notes: pass.notes }
   if (pass.stopped !== undefined) result.stopped = pass.stopped
   return result

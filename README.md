@@ -351,12 +351,13 @@ both tools on one repository at the same moment.
 `chore(amp): sync Claude Code and Codex files` commit on the current branch; your other changes
 stay out, and the sync never pushes. At session start in both tools it writes and commits only on
 a branch that is neither the default branch nor owned by an unfinished run. On the default branch,
-a detached HEAD or a run's branch it only reports what it would write, so on `main` the other
+a detached HEAD or a run's branch it only reports, in one line, what it would write, so on `main` the other
 tool's files first appear with your first amp:phase. amp:phase checks after its pull without
 writing (a mirror stop halts the run before the grill) and syncs right after it cuts the phase
 branch, so the commit lands there. amp:ship syncs before the push, so the PR carries both files,
 and amp:roadmap syncs before its initial commit. On Codex, newly installed agents need one
-restart (see [amp on Codex](#amp-on-codex)).
+restart (see [amp on Codex](#amp-on-codex)). In amp's own repository, loaded as the plugin
+itself, the sync does nothing.
 
 ### Models on each tool
 

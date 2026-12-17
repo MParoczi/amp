@@ -22,6 +22,8 @@
 - The Codex agent files carry the amp version in their generated header; the sync replaces one
   only with a newer amp version (or when it carries none), so two tools on different amp
   versions don't flip them back and forth.
+- A reporting sync (session start on the default branch) says in one line what it would write.
+  The sync does nothing in amp's own repository when the plugin is loaded from it.
 - amp:roadmap writes the instruction file as both `CLAUDE.md` and `AGENTS.md`, and the current
   tool's settings file; the sync adds the other tool's.
 - `src/` and `scripts/render` return: the skills and agents are edited in `src/` and rendered into

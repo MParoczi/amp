@@ -289,8 +289,20 @@ describe('amp project-file sync', () => {
     expect(io.writes).toEqual([])
     expect(result).toMatchObject({ wrote: [], committed: false })
     expect(io.calls.filter(call => call.startsWith('add ') || call.startsWith('commit '))).toEqual([])
-    expect(result.notes).toContain('would write AGENTS.md: copy of CLAUDE.md')
-    expect(result.notes.some(note => note.startsWith('would write .claude/settings.json'))).toBe(true)
+    expect(result.notes).toEqual([
+      `would write: ${['AGENTS.md', ...ENSURED, '.codex/amp.json', '.git/info/exclude'].join(', ')} — amp:phase does it on its branch`,
+    ])
+  })
+
+  test('the plugin developing itself (its root is the project root) is never synced', async () => {
+    for (const [root, pluginRoot] of [['/repo', '/repo/'], ['C:/x/amp', 'c:\\x\\amp\\']] as const) {
+      const io = fake({ 'CLAUDE.md': CONFIG })
+      io.root = root
+      io.pluginRoot = pluginRoot
+      expect(await sync(io, { init: true })).toEqual({ wrote: [], committed: false, notes: [] })
+      expect(io.writes).toEqual([])
+      expect(io.calls).toEqual([])
+    }
   })
 
   test("mode 'write' writes without committing", async () => {

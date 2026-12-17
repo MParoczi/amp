@@ -351,11 +351,11 @@ printf '# P\n\n## amp configuration\n' > "$repo/CLAUDE.md"
 g add CLAUDE.md; g commit -q --no-verify -m p
 head=$(g rev-parse HEAD)
 hook session-start <<< "$(event SessionStart)"
-has 'default branch' '"systemMessage":"amp sync: would write AGENTS.md'
+has 'default branch' '"systemMessage":"amp sync: would write: AGENTS.md'
 [ ! -e "$repo/AGENTS.md" ] && [ ! -e "$repo/.claude" ] && [ ! -e "$repo/.codex" ] && [ "$(g rev-parse HEAD)" = "$head" ] || fail "wrote on the default branch"
 g switch -q --detach
 hook session-start <<< "$(event SessionStart)"
-has 'detached HEAD' 'would write AGENTS.md'
+has 'detached HEAD' 'would write: AGENTS.md'
 [ ! -e "$repo/AGENTS.md" ] && [ ! -e "$repo/.codex" ] && [ "$(g rev-parse HEAD)" = "$head" ] && [ -z "$(g branch --show-current)" ] || fail "wrote on a detached HEAD"
 g switch -q -c feature/y
 hook session-start <<< "$(event SessionStart)"
@@ -397,7 +397,7 @@ case=cli-sync
 mkrepo "$case"
 rm -r "$repo/.amp"
 hook sync --init --report < /dev/null
-has 'report' 'would write .claude/settings.json'
+has 'report' 'would write: .claude/settings.json'
 [ -z "$(g status --porcelain --ignored)" ] && ! grep -qF amp.json "$repo/.git/info/exclude" || fail "the report wrote"
 printf 'a\n' > "$repo/CLAUDE.md"; printf 'b\n' > "$repo/AGENTS.md"
 g add CLAUDE.md AGENTS.md; g commit -q --no-verify -m both

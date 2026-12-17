@@ -714,7 +714,7 @@ describe('amp session-start sync', () => {
       await $.session.start(START)
       expect(host.writes).toEqual([])
       expect(host.runs.some(argv => argv.includes('commit'))).toBe(false)
-      expect(host.syncToasts).toEqual([expect.stringContaining('would write AGENTS.md: copy of CLAUDE.md')])
+      expect(host.syncToasts).toEqual([expect.stringContaining('would write: AGENTS.md, ')])
     })
   }
 
@@ -724,7 +724,7 @@ describe('amp session-start sync', () => {
     await $.session.start(START)
     expect(await rowText($)).toBe('amp 05-y · plan')
     expect(host.writes).toEqual([])
-    expect(host.syncToasts).toEqual([expect.stringContaining('would write AGENTS.md: copy of CLAUDE.md')])
+    expect(host.syncToasts).toEqual([expect.stringContaining('would write: AGENTS.md, ')])
   })
 
   test('outside an amp project it does nothing', async ($, on) => {
