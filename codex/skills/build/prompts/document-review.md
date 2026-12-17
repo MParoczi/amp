@@ -7,7 +7,7 @@ Document review — mode: <spec | plan | roadmap>.
 
 Document: <PATH>
 Sources it must honor: <decisions.md / grill summary path>, <prompt path>, <spec path for plan mode>,
-CLAUDE.md, <DISPATCH_SKILLS to load, if any>
+AGENTS.md, <DISPATCH_SKILLS to load, if any>
 
 Flag only what would cause real problems downstream:
 - Completeness: placeholders, TBDs, missing sections, a decision from the sources not reflected

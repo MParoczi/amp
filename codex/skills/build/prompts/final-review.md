@@ -28,7 +28,7 @@ Return:
 ### Strengths
 ### Issues — Critical / Important / Minor (file:line, what, why it matters, fix)
   Include integration gaps, cross-task naming or contract drift, silent failures, security,
-  and docs drift across the whole repo (README, CLAUDE.md, roadmap, user docs, project skills).
+  and docs drift across the whole repo (README, AGENTS.md, roadmap, user docs, project skills).
 ### Lean (your lean review tags across the branch, including anything two tasks built twice and
   code the branch left unreferenced, then net)
 ### Ledger triage

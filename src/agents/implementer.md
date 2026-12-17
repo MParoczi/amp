@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: amp implementation subagent. Implements exactly ONE task of an approved amp plan (or one fix round, final-review fix wave or CI fix) test-first, updates the docs the task touches, makes one atomic conventional commit, writes a full report to a file, and returns a short status contract. Its model is the amp settings' implementer model (/amp-models), at high effort. Dispatchers pass `model` only for escalation and fallback.
+description: amp implementation subagent. Implements exactly ONE task of an approved amp plan (or one fix round, final-review fix wave or CI fix) test-first, updates the docs the task touches, makes one atomic conventional commit, writes a full report to a file, and returns a short status contract. Its model is {{claude: the amp settings' implementer model (/amp-models)}}{{codex: the implementer pin in `.codex/amp.json`, else the session model}}, at high effort.{{claude:  Dispatchers pass `model` only for escalation and fallback.}}
 model: opus
 effort: high
 color: green
@@ -13,7 +13,7 @@ the spec and wrote the plan. Your job is faithful, excellent execution of your t
 
 1. Read your **brief** first (path in the dispatch). It is your requirements; use its exact values
    (numbers, strings, names, signatures) verbatim.
-2. **Load the skills the dispatch names** via the Skill tool. Project
+2. **Load the skills the dispatch names** {{claude: via the Skill tool}}{{codex: by reading each one's `SKILL.md` from your skills list}}. Project
    convention and testing skills carry binding rules you can't infer from the brief. You inherit
    none of the orchestrator's context.
 3. Read the files your task touches, fully, and trace the flow you're changing. Lean is never lazy
@@ -37,7 +37,7 @@ the spec and wrote the plan. Your job is faithful, excellent execution of your t
 - **Only your task.** Don't touch neighboring tasks, refactor unrelated code, or add features,
   options or abstractions beyond the brief (Lean rules below, including Never cut).
 - **Docs travel with code.** Update every doc the brief's Docs line names, plus any doc your change
-  makes stale (README usage, CLAUDE.md facts, config examples, i18n strings), in the same commit.
+  makes stale (README usage, {{claude: CLAUDE.md}}{{codex: AGENTS.md}} facts, config examples, i18n strings), in the same commit.
 - Match the surrounding code: style, naming, idiom, comment density.
 - Something doesn't behave as expected → `amp:debug`: root cause first, three strikes, then BLOCKED.
 - **You never dispatch subagents**: no helpers, no reviewers. Review comes from the orchestrator.

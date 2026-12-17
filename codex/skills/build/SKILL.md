@@ -16,6 +16,14 @@ Scripts (run with `bash`, from any cwd inside the repo):
 `$S/task-brief PLAN N WS`, `$S/review-package WS BASE HEAD`.
 Dispatch templates: `prompts/`.
 
+Every dispatch below is a `spawn_agent` call with `agent_type: "amp-<role>"`; spawning, resuming,
+closing and an unknown agent type follow amp:phase, Model routing. A task's reviewer stays open
+through its fix loop: each re-review resumes it with `send_input` (`followup_task` in v2), after
+`resume_agent` when it was closed, and only when that fails goes to `amp-checker`. Close a task's
+implementer and reviewer (or checker) with `close_agent` when the task completes (a worktree task
+after **Integration**) or drops, and the final reviewer and implementer after the final fix wave's
+re-check (at once when nothing loops).
+
 ## Setup
 
 1. `WS=$(bash "$S/amp-workspace" <NN>-<slug>)`. amp:phase normally created it already.
@@ -25,7 +33,7 @@ Dispatch templates: `prompts/`.
    `# amp ledger — <NN>-<slug>` and the lines `Branch: <branch>` and `Plan: <plan path>`.
    Either way, append `Stage: build`.
 3. Read the plan once (and the spec sections it leans on). Create one task per plan task in the
-   session's task list (TaskCreate, or TodoWrite where that is the tool).
+   session's plan (`update_plan`).
 4. **Preflight**, written to the ledger as a table. Each task's `**Depends on:**` line names the
    earlier tasks it needs. A plan with no `Depends on` line (an older plan): each task depends on
    the one before it, with no rulings. A plan with only some lines: rule each missing line as
@@ -102,6 +110,12 @@ and count as one task in scheduling.
 
 - **Cap** = the amp configuration's `Parallel tasks`, else 3. A value that isn't an integer ≥ 1 is
   ruled to 3 and ledgered.
+  A task in flight keeps two agents open (its implementer and its reviewer or checker), so the cap
+  is also at most half the session's `agents.max_concurrent_threads_per_session` (legacy
+  `agents.max_threads`), rounded down and at least 1, read from the project's `.codex/config.toml`,
+  else `~/.codex/config.toml`. When the setting is unset, use 1 (sequential): its default isn't
+  documented. Ledger a cap this lowers as
+  `Ruling: cap <C> — max_concurrent_threads_per_session <T | unset> — a slower build if more threads were free`.
 - **Ready** (a task, against a set F of tasks in flight) = not started, not dropped, every
   `Depends on` task **complete** (merged into the phase branch, never merely `DONE`), and no
   exclusive pair with any task in F.
@@ -115,11 +129,11 @@ and count as one task in scheduling.
      every task in S gets a worktree.
 - A main-tree task is therefore alone in flight: a new start needs a scheduling point, and the only
   task in flight to complete or drop is that one.
-- Dispatch the agents of different tasks together (several implementers in one message, or one
-  task's reviewer next to another's implementer) and handle each contract as it arrives.
+- Dispatch the agents of different tasks together (spawn several implementers, or one
+  task's reviewer and another's implementer, before waiting on any) and handle each contract as it arrives.
 - While worktree tasks are in flight, the main tree stays on the phase branch. Its only uncommitted
-  edits are the plan's ticked checkboxes, which no task touches, and a `CLAUDE.md` the user changed
-  with `/amp-steps`, which no task stages or commits. Git writes go only to task
+  edits are the plan's ticked checkboxes, which no task touches, and an `AGENTS.md` and `CLAUDE.md` the user changed
+  with `$amp:steps`, which no task stages or commits. Git writes go only to task
   worktrees, their `amp-wt-*` branches and the fast-forward merges.
 
 ## Worktree tasks

@@ -1,6 +1,6 @@
 # Dispatch template: implement one task
 
-Agent: `amp:implementer` (no `model`: the plugin routes it). Rounds 4–5 of a fix loop: fresh dispatch with the escalation model.
+Agent: `amp:implementer` ({{claude: no `model`: the plugin routes it}}{{codex: `model` only when `.codex/amp.json` pins it}}). Rounds 4–5 of a fix loop: fresh dispatch with the escalation model.
 The agent definition carries every standing rule (TDD, docs, commits, report contract, no
 subagents). Fill the brackets; add nothing else.
 
@@ -26,7 +26,7 @@ Work in: <repo root | worktree> on branch <phase branch | amp-wt-<N>>.
 Write your full report to <WORKSPACE>/task-<N>-report.md and reply with the status contract only.
 ```
 
-## Fix-round variant (rounds 1–3: resume the same agent via SendMessage; if it can't be resumed, dispatch fresh with the brief and report paths)
+## Fix-round variant (rounds 1–3: resume the same agent {{claude: via SendMessage}}{{codex: (amp:phase, Model routing: Resuming)}}; if it can't be resumed, dispatch fresh with the brief and report paths)
 
 ```
 Fix round <R>/5 for Task <N>. The review found these open issues (verbatim):
@@ -43,7 +43,7 @@ report file for what was tried."
 
 A fresh dispatch (rounds 4–5, or a failed resume) also ends with the `Tests: off` line when `Tests` is off.
 
-## Re-test variant (integration rebased the task: resume the same agent via SendMessage)
+## Re-test variant (integration rebased the task: resume the same agent {{claude: via SendMessage}}{{codex: (amp:phase, Model routing: Resuming)}})
 
 ```
 The phase branch moved under your task; your commits were rebased onto it. Re-run your task's

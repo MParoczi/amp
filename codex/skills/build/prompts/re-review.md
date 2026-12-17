@@ -1,8 +1,8 @@
 # Dispatch template: scoped re-review of a fix round
 
-Agent: the reviewer that raised the findings, resumed via SendMessage:
+Agent: the reviewer that raised the findings, resumed (amp:phase, Model routing: Resuming):
 send the filled template without its `Load:` line, prefaced by "This replaces your full-review
-scope." Only if the resume fails: a fresh `amp-checker` (no `model`: the plugin routes it)
+scope." Only if the resume fails: a fresh `amp-checker` (`model` only when `.codex/amp.json` pins it)
 with the full template. Either one verdicts findings and inspects the fix diff, nothing else.
 
 ```
