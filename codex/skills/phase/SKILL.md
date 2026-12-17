@@ -64,8 +64,9 @@ the grill.
    `Tool:` line is missing or names the other tool. A run continued from the other tool resumes
    from the ledger and `git log` alone: its agent sessions can't be resumed here, so use fresh
    agents and the checker fallback.
-   When a resumed run has a `Branch:` line and a `.codex/agents/amp-<role>.toml` is missing (the
-   run started on Claude Code), switch to that branch and run
+   When a resumed run has a `Branch:` line and that branch lacks a
+   `.codex/agents/amp-<role>.toml` (`git cat-file -e <branch>:.codex/agents/amp-<role>.toml` fails
+   for one of the four roles; the run started on Claude Code), switch to that branch and run
    `node "<skills>/../../hooks/amp-hook.ts" sync --init` there. Its `chore(amp): sync …` commit of
    the agent files on the phase branch is intended: the run owns the branch. Then stop once for
    the Codex restart, as after the post-branch sync in 1–2.

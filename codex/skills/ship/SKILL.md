@@ -52,12 +52,13 @@ When `Verify` is off, skip this step and every later re-verify (steps 3 and 5).
   run `! gh auth login`, or to confirm the repo to create.
 - `git fetch origin && git merge origin/$D` if D moved. Merge, never rebase (commits are already
   reviewed). Resolve conflicts through an `amp-implementer` when code is involved, then re-verify.
-- `node "<skills>/../../hooks/amp-hook.ts" sync`, so the PR carries both tools'
+- `node --version` first: when `node` is missing or older than 22.18,
+  **stop**: amp's Codex hooks and sync need it. Otherwise run
+  `node "<skills>/../../hooks/amp-hook.ts" sync`, so the PR carries both tools'
   files: it mirrors `CLAUDE.md` and `AGENTS.md` (the one edited latest wins), adds the other tool's
   settings and agent files, and commits what it wrote on the phase branch (`chore(amp): sync …`). A
   nonzero exit (the instruction files differ in a way amp won't settle, and which one wins is the
-  user's call; or `node` is missing or older than 22.18; or the CLI itself failed, its
-  message on stderr) is a **stop** with its message.
+  user's call; or the CLI itself failed, its message on stderr) is a **stop** with its message.
 - `git push -u origin <branch>`.
 - **Title** (≤ 72 chars): `<type>(<NN>): <imperative outcome>`, where type is the branch prefix
   (`framework`, `feature`, `bugfix`, `hotfix`). Example: `feature(04): add aquarium profiles with

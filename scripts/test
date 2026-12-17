@@ -567,23 +567,13 @@ ok
 
 case=tree-purity
 # each rendered tree holds none of the other tool's mechanics and no render markup (project
-# templates keep both tools' names), and every src/ file is rendered into each tree it targets
+# templates keep both tools' names); render-drift already fails on a src/ file left unrendered
 # none DIR TEXT...: no file under the repo's DIR outside templates/ contains a TEXT
 none() { d=$1; shift; while IFS= read -r -d '' f; do lacks "${f#"$ROOT/"}" "$@"; done < <(find "$ROOT/$d" -type f -not -path '*/templates/*' -print0); }
 for d in codex/skills codex/agents; do
   none "$d" AskUserQuestion SendMessage TaskCreate PushNotification run_in_background CLAUDE_PLUGIN_ROOT /amp: '{{' '<!-- claude' '<!-- codex'
 done
 for d in skills agents; do none "$d" spawn_agent request_user_input '$amp:' '{{' '<!-- codex'; done
-while IFS= read -r -d '' f; do
-  rel=${f#"$ROOT/src/"}
-  case $rel in
-    agents/*) outs="$rel codex/agents/amp-$(basename "$rel" .md).toml" ;;
-    *.claude.*) outs=${rel/.claude./.} ;;
-    *.codex.*) outs=codex/${rel/.codex./.} ;;
-    *) outs="$rel codex/$rel" ;;
-  esac
-  for o in $outs; do [ -f "$ROOT/$o" ] || fail "src/$rel is not rendered to $o"; done
-done < <(find "$ROOT/src/skills" "$ROOT/src/agents" -type f -print0)
 ok
 
 case=readme-codex

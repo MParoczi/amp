@@ -25,13 +25,13 @@ Run the commands below from the repository.
    asked (the step name is case-insensitive, as in `steps task reviews off`). It edits every
    existing one of CLAUDE.md and AGENTS.md and keeps the rest of each file byte for byte; `Verify`
    off keeps its command in an HTML comment under the table, and on restores it. Report the lines
-   it prints. A nonzero exit is a failure: report its message. When it changed one file and not the
-   other, name the file it changed and the one to edit by hand, and commit both (step 3) once they
-   agree; otherwise commit nothing and stop.
+   it prints. A nonzero exit is a failure: report its message, commit nothing, and stop. When it
+   changed one file and not the other, name the file it changed and tell the user to edit the
+   other by hand; both are committed on the next `$amp:steps` call.
 3. **Commit.** amp:phase needs a clean working tree, and the sync keeps the two files the same, so
    commit both on the current branch (never push), `<files>` being those of CLAUDE.md and
    AGENTS.md that exist: `git add -- <files>`, then
    `git commit -m "chore(amp): update step switches" -- <files>`. When every step asked was
-   already set, there is nothing to commit.
+   already set and neither file differs from the last commit, there is nothing to commit.
 4. **Say when it applies.** A run whose ledger (`.amp/<key>/progress.md`) has an `Off:` line keeps
    the steps it recorded, so the change applies from the next run.
