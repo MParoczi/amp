@@ -1,0 +1,43 @@
+{
+  "description": "amp: project-file sync and run resume, autonomy guardrails and read-only roles, stage alerts",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --disable-warning=ExperimentalWarning -e \"const p=require('node:path'),u=require('node:url');import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT||process.env.CLAUDE_PLUGIN_ROOT,'hooks','amp-hook.ts')).href)\" session-start",
+            "commandWindows": "node --disable-warning=ExperimentalWarning -e \"const p=require('node:path'),u=require('node:url');import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT||process.env.CLAUDE_PLUGIN_ROOT,'hooks','amp-hook.ts')).href)\" session-start",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|apply_patch",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --disable-warning=ExperimentalWarning -e \"const p=require('node:path'),u=require('node:url');import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT||process.env.CLAUDE_PLUGIN_ROOT,'hooks','amp-hook.ts')).href)\" pre-tool-use",
+            "commandWindows": "node --disable-warning=ExperimentalWarning -e \"const p=require('node:path'),u=require('node:url');import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT||process.env.CLAUDE_PLUGIN_ROOT,'hooks','amp-hook.ts')).href)\" pre-tool-use",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --disable-warning=ExperimentalWarning -e \"const p=require('node:path'),u=require('node:url');import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT||process.env.CLAUDE_PLUGIN_ROOT,'hooks','amp-hook.ts')).href)\" stop",
+            "commandWindows": "node --disable-warning=ExperimentalWarning -e \"const p=require('node:path'),u=require('node:url');import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT||process.env.CLAUDE_PLUGIN_ROOT,'hooks','amp-hook.ts')).href)\" stop",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

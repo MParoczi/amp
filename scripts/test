@@ -252,11 +252,206 @@ bad=$(printf '%s\n' "$lines" | grep -v '^100755 ' || true)
 [ -z "$bad" ] || fail "not 100755: $bad"
 ok
 
+# The Codex hook CLI (spec §5.3), run by node in temp git repos the way Codex and the skills run it.
+HOOK=$ROOT/hooks/amp-hook.ts
+HOOKS_JSON=$ROOT/codex/hooks/hooks.json
+# native PATH: PATH as a native program (node, cmd, PowerShell) spells it
+native() { if command -v cygpath > /dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+# json FILE EXPR: EXPR (of the parsed JSON `j`) printed by node
+json() { node -p "const j = require(process.argv[1]); $2" "$(native "$1")"; }
+g() { git -C "$repo" "$@"; }
+# mkrepo NAME: a git repo at $repo whose default branch main has one commit, holding the ledger of run
+# 04-x (Branch: feature/04-x, Stage: build), checked out on feature/04-x
+mkrepo() {
+  repo="$tmp/$1"
+  git init -q -b main "$repo"
+  g config user.name amp; g config user.email amp@example.com; g config init.defaultBranch main; g config commit.gpgsign false; g config core.autocrlf false
+  printf 'x\n' > "$repo/README.md"
+  g add README.md; g commit -q --no-verify -m init
+  mkdir -p "$repo/.amp/04-x"
+  printf '# amp ledger — 04-x\nBranch: feature/04-x\nStage: build\n' > "$repo/.amp/04-x/progress.md"
+  g switch -q -c feature/04-x
+}
+# hook ARGS: runs the CLI in $repo with this function's stdin; sets $rc, $out, $err
+hook() {
+  [ -f "$HOOK" ] || fail "hooks/amp-hook.ts missing"
+  rc=0
+  (cd "$repo" && node "$HOOK" "$@") > "$tmp/out" 2> "$tmp/err" || rc=$?
+  out=$(cat "$tmp/out"); err=$(cat "$tmp/err")
+}
+# ptu TOOL COMMAND [AGENT]: a PreToolUse payload for $repo; COMMAND is a JSON string body (\n escapes)
+ptu() { printf '{"hook_event_name":"PreToolUse","cwd":"%s","tool_name":"%s","tool_input":{"command":"%s"}%s}' "$(native "$repo")" "$1" "$2" "${3:+,\"agent_type\":\"$3\"}"; }
+# event NAME: a payload of hook event NAME for $repo
+event() { printf '{"hook_event_name":"%s","source":"startup","stop_hook_active":false,"cwd":"%s"}' "$1" "$(native "$repo")"; }
+# has WHAT TEXT: the CLI exited 0 and printed TEXT
+has() { [ "$rc" -eq 0 ] && case $out in *"$2"*) true ;; *) false ;; esac || fail "$1: rc $rc, out '$out', err '$err', want '$2'"; }
+# quiet WHAT: the CLI exited 0 and printed nothing
+quiet() { [ "$rc" -eq 0 ] && [ -z "$out" ] || fail "$1: rc $rc, out '$out', err '$err'"; }
+DENY='{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"'
+PATCH='*** Begin Patch\n*** Update File: README.md\n@@\n-x\n+y\n*** End Patch\n'
+
+case=hook-pre-tool-use
+mkrepo "$case"
+g switch -q main
+hook pre-tool-use <<< "$(ptu Bash 'git push origin main')"
+has 'push during a run' "${DENY}amp guard: push to default is blocked"
+has 'abandon hint' 'delete .amp/04-x/'
+hook pre-tool-use <<< "$(ptu Bash 'git status')"; quiet 'a harmless command'
+mv "$repo/.amp" "$tmp/$case-ledgers"
+hook pre-tool-use <<< "$(ptu Bash 'git push origin main')"; quiet 'push without a run'
+hook pre-tool-use <<< "$(ptu apply_patch "$PATCH" amp-reviewer)"; has 'reviewer patch' "${DENY}amp read-only: reviewer may not edit files"
+hook pre-tool-use <<< "$(ptu apply_patch "$PATCH")"; quiet 'patch without agent_type'
+hook pre-tool-use <<< "$(ptu apply_patch '*** Begin Patch\n*** Add File: .amp/r.md\n+r\n*** End Patch\n' amp-reviewer)"; quiet 'reviewer report under .amp/'
+hook pre-tool-use <<< "$(ptu Bash 'git commit -m x' amp-scout)"; has 'scout commit' "${DENY}amp read-only: scout may not run git commit"
+hook pre-tool-use <<< "$(ptu Bash 'git log' amp-scout)"; quiet 'scout reads'
+hook pre-tool-use <<< "$(ptu mcp__fs__write 'git commit -m x' amp-scout)"; quiet 'unknown tool_name'
+hook pre-tool-use <<< "{\"tool_name\":\"Bash\",\"cwd\":\"$(native "$repo")\",\"agent_type\":\"amp-scout\"}"; quiet 'missing tool_input'
+hook pre-tool-use <<< 'not json'
+[ "$rc" -eq 1 ] && [ -z "$out" ] && [ -n "$err" ] || fail "non-JSON stdin: rc $rc, out '$out', want exit 1, stderr only"
+ok
+
+case=hook-session-start
+mkrepo "$case"
+hook session-start <<< "$(event SessionStart)"
+has 'run owns the branch' '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"# amp run in progress (04-x)'
+[ ! -e "$repo/AGENTS.md" ] && [ ! -e "$repo/.codex" ] || fail "wrote while a run owns the branch"
+mkrepo "$case-plain"
+rm -r "$repo/.amp"
+hook session-start <<< "$(event SessionStart)"; quiet 'not an amp project'
+mkrepo "$case-main"
+g switch -q main
+printf '# P\n\n## amp configuration\n' > "$repo/CLAUDE.md"
+g add CLAUDE.md; g commit -q --no-verify -m p
+head=$(g rev-parse HEAD)
+hook session-start <<< "$(event SessionStart)"
+has 'default branch' '"systemMessage":"amp sync: would write AGENTS.md'
+[ ! -e "$repo/AGENTS.md" ] && [ ! -e "$repo/.claude" ] && [ ! -e "$repo/.codex" ] && [ "$(g rev-parse HEAD)" = "$head" ] || fail "wrote on the default branch"
+g switch -q -c feature/y
+hook session-start <<< "$(event SessionStart)"
+has 'feature branch' 'restart to load the new instruction file'
+case $out in *additionalContext*) fail "resume text for a branch no run owns" ;; esac
+[ "$(g rev-list --count main..HEAD)" -eq 1 ] && [ "$(g log -1 --format=%s)" = 'chore(amp): sync Claude Code and Codex files' ] || fail "want one sync commit"
+cmp -s "$repo/CLAUDE.md" "$repo/AGENTS.md" && g ls-files --error-unmatch AGENTS.md .claude/settings.json .codex/config.toml > /dev/null || fail "AGENTS.md or a config not committed"
+[ -z "$(g status --porcelain -- . ':!.amp')" ] || fail "left dirt: $(g status --porcelain)"
+ok
+
+case=hook-stop
+mkrepo "$case"
+ledger=$repo/.amp/04-x/progress.md
+hook stop <<< "$(event Stop)"; quiet 'build stage'
+printf 'Stage: gate\n' >> "$ledger"
+hook stop <<< "$(event Stop)"; has 'gate' '{"systemMessage":"amp: grill summary ready'
+[ "$(cat "$repo/.amp/04-x/.alerted")" = gate ] || fail "stamp is not gate"
+hook stop <<< "$(event Stop)"; quiet 'gate again'
+printf 'Stage: merged — https://example.com/pr/1\n' >> "$ledger"
+hook stop <<< "$(event Stop)"; has 'merged' 'https://example.com/pr/1'
+ok
+
+case=cli-sync
+mkrepo "$case"
+rm -r "$repo/.amp"
+hook sync --init --report < /dev/null
+has 'report' 'would write .claude/settings.json'
+[ -z "$(g status --porcelain --ignored)" ] && ! grep -qF amp.json "$repo/.git/info/exclude" || fail "the report wrote"
+printf 'a\n' > "$repo/CLAUDE.md"; printf 'b\n' > "$repo/AGENTS.md"
+g add CLAUDE.md AGENTS.md; g commit -q --no-verify -m both
+hook sync --init --report < /dev/null
+[ "$rc" -eq 1 ] && case $out in *'CLAUDE.md and AGENTS.md differ'*) true ;; *) false ;; esac || fail "stopped: rc $rc, out '$out'"
+[ "$(cat "$repo/CLAUDE.md")" = a ] && [ "$(cat "$repo/AGENTS.md")" = b ] && [ -z "$(g status --porcelain --ignored)" ] || fail "the stopped report wrote"
+ok
+
+case=cli-run
+mkrepo "$case"
+printf 'Task 1: started (main tree, base abc)\n' >> "$repo/.amp/04-x/progress.md"
+hook run < /dev/null
+has 'run' 'amp 04-x · build'
+[ "$(printf '%s\n' "$out" | head -n 1)" = 'amp 04-x · build · task 1' ] || fail "first line of '$out'"
+printf '%s\n' "$out" | grep -qxF '  Task 1 · started' || fail "no task row in '$out'"
+rm -r "$repo/.amp"
+hook run < /dev/null; has 'no run' 'No amp run in this repository.'
+ok
+
+case=cli-steps
+mkrepo "$case"
+text=$'# P\r\n\r\n## amp configuration\r\n\r\n| Key | Value |\r\n|---|---|\r\n| Grill | on |\r\n| Tests | on |\r\n| Document reviews | on |\r\n| Task reviews | on |\r\n| Final review | on |\r\n| CI | on |\r\n\r\nTail\r\n'
+printf '%s' "$text" > "$repo/CLAUDE.md"; printf '%s' "$text" > "$repo/AGENTS.md"
+hook steps < /dev/null
+[ "$rc" -eq 0 ] && [ "$(printf '%s\n' "$out" | wc -l)" -eq 7 ] || fail "want 7 lines: '$out'"
+[ "$(printf '%s\n' "$out" | grep -cE '^(Grill|Tests|Verify|Document reviews|Task reviews|Final review|CI): (on|off)$')" -eq 7 ] || fail "lines: '$out'"
+hook steps Tests off < /dev/null
+[ "$rc" -eq 0 ] || fail "steps Tests off: rc $rc, '$err'"
+printf '%s' "${text/| Tests | on |/| Tests | off |}" > "$tmp/want"
+cmp -s "$repo/CLAUDE.md" "$tmp/want" && cmp -s "$repo/AGENTS.md" "$tmp/want" || fail "not edited byte for byte"
+hook steps task reviews off < /dev/null
+hook steps < /dev/null; has 'readback' 'Tests: off'
+printf '%s\n' "$out" | grep -qxF 'Task reviews: off' || fail "Task reviews not off: '$out'"
+rm "$repo/CLAUDE.md"
+hook steps CI off < /dev/null
+[ "$rc" -eq 0 ] && [ ! -e "$repo/CLAUDE.md" ] || fail "created a missing instruction file"
+hook steps Nope off < /dev/null
+[ "$rc" -eq 1 ] || fail "an unknown step: rc $rc"
+ok
+
+case=hooks-json
+[ -f "$HOOKS_JSON" ] || fail "codex/hooks/hooks.json missing"
+cat > "$tmp/hooks-json.js" <<'EOF'
+const h = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8')).hooks
+const line = c => `node --disable-warning=ExperimentalWarning -e "const p=require('node:path'),u=require('node:url');import(u.pathToFileURL(p.join(process.env.PLUGIN_ROOT||process.env.CLAUDE_PLUGIN_ROOT,'hooks','amp-hook.ts')).href)" ${c}`
+const want = { SessionStart: ['startup|resume|clear|compact', 30, 'session-start'], PreToolUse: ['Bash|apply_patch', 10, 'pre-tool-use'], Stop: [undefined, 10, 'stop'] }
+const bad = []
+if (Object.keys(h).sort().join() !== Object.keys(want).sort().join()) bad.push(`events ${Object.keys(h)}`)
+for (const [event, [matcher, timeout, command]] of Object.entries(want)) {
+  const groups = h[event] ?? [], handlers = groups[0]?.hooks ?? [], x = handlers[0] ?? {}
+  if (groups.length !== 1 || handlers.length !== 1) bad.push(`${event}: want one group with one handler`)
+  if (groups[0]?.matcher !== matcher) bad.push(`${event}: matcher ${groups[0]?.matcher}`)
+  if (x.type !== 'command' || x.timeout !== timeout || x.command !== line(command) || x.commandWindows !== x.command) bad.push(`${event}: ${JSON.stringify(x)}`)
+}
+if (bad.length) { console.log(bad.join('; ')); process.exit(1) }
+EOF
+r=$(node "$(native "$tmp/hooks-json.js")" "$(native "$HOOKS_JSON")") || fail "$r"
+ok
+
+case=hooks-command
+# the hook command runs as written: through sh, and through cmd and PowerShell where they exist
+mkrepo "$case"
+g switch -q main
+in=$(ptu Bash 'git push origin main')
+hook pre-tool-use <<< "$in"; has 'direct' "$DENY"
+direct=$out
+# via WHAT CMD...: CMD, run in $repo with PLUGIN_ROOT and the payload, answers as the direct run did
+via() {
+  what=$1; shift
+  rc=0; out=$(cd "$repo" && PLUGIN_ROOT=$(native "$ROOT") "$@" <<< "$in" 2> "$tmp/err") || rc=$?
+  [ "$rc" -eq 0 ] && [ "$out" = "$direct" ] || fail "$what: rc $rc, '$out', $(cat "$tmp/err")"
+}
+via sh sh -c "$(json "$HOOKS_JSON" 'j.hooks.PreToolUse[0].hooks[0].command')"
+w=$(json "$HOOKS_JSON" 'j.hooks.PreToolUse[0].hooks[0].commandWindows')
+if command -v cmd.exe > /dev/null; then
+  printf '@echo off\r\n%s\r\n' "$w" > "$tmp/hook.cmd"
+  via cmd env MSYS_NO_PATHCONV=1 cmd.exe /d /c "$(cygpath -w "$tmp/hook.cmd")"
+fi
+if command -v powershell.exe > /dev/null; then
+  printf '%s\r\n' "$w" > "$tmp/hook.ps1"
+  via powershell powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(cygpath -w "$tmp/hook.ps1")"
+fi
+ok
+
 case=manifests
-m=$ROOT/.claude-plugin/plugin.json
-grep -qF '"version": "2.1.0"' "$m" || fail "$m: version is not 2.1.0"
-! grep -qi codex "$m" "$ROOT/.claude-plugin/marketplace.json" || fail "a manifest mentions Codex"
-[ ! -e "$ROOT/.codex-plugin" ] || fail ".codex-plugin still exists"
+for m in .claude-plugin/plugin.json .codex-plugin/plugin.json; do
+  [ -f "$ROOT/$m" ] || fail "$m missing"
+  [ "$(json "$ROOT/$m" j.version)" = 2.2.0 ] || fail "$m: version is not 2.2.0"
+done
+c=$ROOT/.codex-plugin/plugin.json
+for k in skills hooks; do
+  p=$(json "$c" "j.$k")
+  case $p in ./*) ;; *) fail "$k path '$p' does not start with ./" ;; esac
+  [ -e "$ROOT/${p#./}" ] || fail "$k path '$p' does not exist"
+done
+[ "$(json "$c" 'j.name + " " + (j.userConfig === undefined)')" = 'amp true' ] || fail "$c: want name amp and no userConfig"
+for k in author license homepage; do
+  [ "$(json "$c" "JSON.stringify(j.$k)")" = "$(json "$ROOT/.claude-plugin/plugin.json" "JSON.stringify(j.$k)")" ] || fail "$k differs between the manifests"
+done
+case $(json "$ROOT/.claude-plugin/marketplace.json" 'j.plugins[0].description') in *Codex*) ;; *) fail "the marketplace description does not name Codex" ;; esac
 ok
 
 case=claude-mechanics
