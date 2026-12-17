@@ -45,11 +45,12 @@ the grill.
 4. **Preflight:** `git status` must be clean (otherwise **stop**: never stash or discard the user's
    work). Then `git fetch`, switch to the default branch, `git pull --ff-only`. Check
    `gh auth status` and that a remote exists (if not, note it; amp:ship stops there).
-   Then check the project files of both tools without writing:
-   `node "<skills>/../../hooks/amp-hook.ts" sync --init --report`.
-   A nonzero exit (the instruction files differ in a way amp won't settle) is a **stop** with its
-   message. When `node` is missing or older than 22.18 (`node --version`), report "needs Node ≥
-   22.18" and **stop**: amp's Codex hooks and sync need it.
+   Then check the project files of both tools without writing. First `node --version`: when `node`
+   is missing or older than 22.18, report "needs Node ≥ 22.18" and **stop**: amp's Codex hooks and sync need it.
+   Otherwise run
+   `node "<skills>/../../hooks/amp-hook.ts" sync --init --report`;
+   its nonzero exit (the instruction files differ in a way amp won't settle) is a **stop** with its
+   message.
 5. `WS=$(bash "<skills>/build/scripts/amp-workspace" <NN>-<slug>)`. If `$WS/progress.md`
    or `$WS/decisions.md` already exists, **resume** at the stage they show (with `git log` and the
    branch as ground truth) instead of restarting, and append the `Stage:` line of the stage it
@@ -71,7 +72,7 @@ default branch, then
 `node "<skills>/../../hooks/amp-hook.ts" sync --init`:
 it creates and commits the other tool's files on the phase branch (`chore(amp): sync …`); a
 nonzero exit is a stop with its message. Then append `Branch: <branch>` and `Stage: design` to the
-ledger. This is the start of autonomy.
+ledger. This is the start of autonomy. If the sync wrote any `.codex/agents/amp-*.toml` (its `wrote:` line lists them), stop once: append `Stage: stopped — restart Codex to load amp's agents (they were just installed), then say "continue"`, send that one short message, and resume from the ledger in the next session (stop 1, a user-only action).
 
 When `Grill` is off, don't run amp:grill and ask nothing; for a bug or hotfix, still run the
 amp:debug investigation first. Write `$WS/decisions.md` yourself from the request and the sources
@@ -110,7 +111,8 @@ Wait, then resume from the ledger and append the `Stage:` line of the stage it c
 Reviewer and implementer run at high effort, checker and scout at medium (their
 `.codex/agents/amp-<role>.toml`, written by the sync). The model of each role is the user's
 choice, pinned in `.codex/amp.json` (`$amp:models` edits it; personal, never committed):
-`models.<role>`, and `models.escalation` and `models.fallback`; `null` = the session model.
+`models.<role>`, and `models.escalation` and `models.fallback`; `null` = the session model, and
+so is a missing file or key.
 
 | Role | Runs as |
 |---|---|
@@ -126,8 +128,12 @@ choice, pinned in `.codex/amp.json` (`$amp:models` edits it; personal, never com
 filled dispatch template as `message`. Read `.codex/amp.json` and pass `model` when the role's pin
 is not `null`: `models.<role>`, for escalation `models.escalation`, for fallback
 `models.fallback`; with `null`, pass no `model`. Spawn independent agents (parallel scouts) before
-waiting on any of them. If `agent_type` is unknown (the sync wrote `.codex/agents/` after this
-session started), stop: tell the user to start a new Codex session and say "continue".
+waiting on any of them. Before the post-branch sync of a first Codex run,
+`.codex/agents/amp-scout.toml` may not exist yet: then the grill's fact-finding runs in the main
+session, ledgered once as
+`Ruling: amp-scout agent not installed yet — fact-finding done in the main session — slower, same facts`.
+If `agent_type` is unknown although its `.codex/agents/amp-<role>.toml` exists (written after this
+session started), stop: tell the user to restart Codex and say "continue".
 
 Codex has two multi-agent versions; follow the one whose tools you have:
 
@@ -158,7 +164,7 @@ implementer spawn for the same task (round 4, a BLOCKED retry).
 
 **Fallback (automatic, no question):** when a dispatch fails because its model is unavailable
 (usage/rate limit, 429, overloaded), re-dispatch the same prompt with the fallback model, ledger
-`Fallback: <role> → <model> (<error class>)`, and keep that role on it for the rest of the run.
+`Fallback: <role> → <model> (<error class>)` (`session model` for `<model>` when `models.fallback` is `null`), and keep that role on it for the rest of the run.
 If the failed dispatch already ran on the fallback model, wait briefly and retry once, then stop
 and tell the user. The main session can't switch its own model: if the **session** hits a limit,
 tell the user to run `/model <another model>` and say "continue". The workspace and ledger make

@@ -45,11 +45,12 @@ the grill.
 4. **Preflight:** `git status` must be clean (otherwise **stop**: never stash or discard the user's
    work). Then `git fetch`, switch to the default branch, `git pull --ff-only`. Check
    `gh auth status` and that a remote exists (if not, note it; amp:ship stops there).
-   Then check the project files of both tools without writing:
-   `node "${CLAUDE_PLUGIN_ROOT}/hooks/amp-hook.ts" sync --init --report`.
-   A nonzero exit (the instruction files differ in a way amp won't settle) is a **stop** with its
-   message. When `node` is missing or older than 22.18 (`node --version`), report "needs Node ≥
-   22.18" and continue; at step 5 ledger `Ruling: sync skipped — node not found — the session-start sync still ran` (for an old one, `node <version> too old` in place of `node not found`), and skip the sync after branching too.
+   Then check the project files of both tools without writing. First `node --version`: when `node`
+   is missing or older than 22.18, report "needs Node ≥ 22.18" and continue without the CLI; at step 5 ledger `Ruling: sync skipped — node not found — the session-start sync still ran` (for an old one, `node <version> too old` in place of `node not found`), and skip the sync after branching too.
+   Otherwise run
+   `node "${CLAUDE_PLUGIN_ROOT}/hooks/amp-hook.ts" sync --init --report`;
+   its nonzero exit (the instruction files differ in a way amp won't settle) is a **stop** with its
+   message.
 5. `WS=$(bash "${CLAUDE_PLUGIN_ROOT}/skills/build/scripts/amp-workspace" <NN>-<slug>)`. If `$WS/progress.md`
    or `$WS/decisions.md` already exists, **resume** at the stage they show (with `git log` and the
    branch as ground truth) instead of restarting, and append the `Stage:` line of the stage it
