@@ -43,6 +43,18 @@ function gitPath(io: SyncIo, out: string): string {
 
 const lf = (text: string) => text.replace(/\r\n/g, '\n')
 
+/** The amp version in a generated agent file's header line, as numbers; undefined when it names none. */
+function versionOf(text: string): number[] | undefined {
+  const m = text.split('\n', 1)[0]!.match(/\bversion (\d+(?:\.\d+)*)\b/)
+  return m ? m[1]!.split('.').map(Number) : undefined
+}
+
+/** Whether dotted version `a` is newer than `b` (a missing part counts as 0). */
+function newer(a: number[], b: number[]): boolean {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0)
+  return false
+}
+
 /** Whether the file is committed as is, has uncommitted changes, or is untracked (git-ignored counts as untracked). */
 async function state(io: SyncIo, rel: string): Promise<State> {
   const { code, out } = await io.git('status', '--porcelain', '--', rel)
@@ -169,6 +181,9 @@ async function ensureCodex(pass: Pass): Promise<void> {
     const target = await io.read(at(io.root, rel))
     if (target !== undefined && !target.startsWith(GENERATED)) pass.notes.push(`${rel} was edited by hand (no "${GENERATED}" line); left alone`)
     else if (target === undefined || lf(target) !== lf(source)) {
+      // only a newer amp replaces a generated file, so two tools on different amp versions don't flip it back and forth
+      const [had, has] = [target && versionOf(target), versionOf(source)]
+      if (had && !(has && newer(has, had))) continue
       await put(pass, rel, source, target === undefined ? 'added from the amp plugin' : "updated to the amp plugin's version", await holdOf(pass, rel, target))
     }
   }

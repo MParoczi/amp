@@ -19,6 +19,9 @@
   default branch nor a run's), at amp:phase intake, before amp:ship's push and before
   amp:roadmap's first commit, and commits only what it wrote, locally, as
   `chore(amp): sync Claude Code and Codex files`.
+- The Codex agent files carry the amp version in their generated header; the sync replaces one
+  only with a newer amp version (or when it carries none), so two tools on different amp
+  versions don't flip them back and forth.
 - amp:roadmap writes the instruction file as both `CLAUDE.md` and `AGENTS.md`, and the current
   tool's settings file; the sync adds the other tool's.
 - `src/` and `scripts/render` return: the skills and agents are edited in `src/` and rendered into
