@@ -45,6 +45,11 @@ the grill.
 4. **Preflight:** `git status` must be clean (otherwise **stop**: never stash or discard the user's
    work). Then `git fetch`, switch to the default branch, `git pull --ff-only`. Check
    `gh auth status` and that a remote exists (if not, note it; amp:ship stops there).
+   Then check the project files of both tools without writing:
+   `node "${CLAUDE_PLUGIN_ROOT}/hooks/amp-hook.ts" sync --init --report`.
+   A nonzero exit (the instruction files differ in a way amp won't settle) is a **stop** with its
+   message. When `node` is missing or older than 22.18 (`node --version`), report "needs Node ≥
+   22.18" and continue; at step 5 ledger `Ruling: sync skipped — node not found — the session-start sync still ran` (for an old one, `node <version> too old` in place of `node not found`), and skip the sync after branching too.
 5. `WS=$(bash "${CLAUDE_PLUGIN_ROOT}/skills/build/scripts/amp-workspace" <NN>-<slug>)`. If `$WS/progress.md`
    or `$WS/decisions.md` already exists, **resume** at the stage they show (with `git log` and the
    branch as ground truth) instead of restarting, and append the `Stage:` line of the stage it
@@ -54,12 +59,19 @@ the grill.
    in the order of Steps a project can turn off, joined by ", ") or `Off: none`. With at least one
    step off, tell the user `Steps off for this project: <names>.` The line is written once, at
    ledger creation: a resumed run never rewrites it and doesn't repeat the notice.
+   Then append `Tool: claude`, on a new run and on a resume whose last
+   `Tool:` line is missing or names the other tool. A run continued from the other tool resumes
+   from the ledger and `git log` alone: its agent sessions can't be resumed here, so use fresh
+   agents and the checker fallback.
 
 ## 1–2. Grill, then branch
 
 Run `amp:grill`. After the user confirms: `git switch -c <type>/<NN>-<slug>` from the updated
-default branch, then append `Branch: <branch>` and `Stage: design` to the ledger. This is the
-start of autonomy.
+default branch, then
+`node "${CLAUDE_PLUGIN_ROOT}/hooks/amp-hook.ts" sync --init`:
+it creates and commits the other tool's files on the phase branch (`chore(amp): sync …`); a
+nonzero exit is a stop with its message. Then append `Branch: <branch>` and `Stage: design` to the
+ledger. This is the start of autonomy.
 
 When `Grill` is off, don't run amp:grill and ask nothing; for a bug or hotfix, still run the
 amp:debug investigation first. Write `$WS/decisions.md` yourself from the request and the sources

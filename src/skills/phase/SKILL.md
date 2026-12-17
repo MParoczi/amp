@@ -40,11 +40,16 @@ the grill.
    something released or broken on the default branch), or `framework` (tooling, build, CI,
    scaffolding, process, docs structure). **Slug**: kebab-case, 2–5 words.
 3. **Read the project's amp configuration** (see below), including the steps it turns off (see
-   Steps a project can turn off), and `CLAUDE.md`. Prerequisites: if the
+   Steps a project can turn off), and {{claude: `CLAUDE.md`}}{{codex: `AGENTS.md`}}. Prerequisites: if the
    roadmap shows earlier phases incomplete, tell the user and stop unless they say to proceed.
 4. **Preflight:** `git status` must be clean (otherwise **stop**: never stash or discard the user's
    work). Then `git fetch`, switch to the default branch, `git pull --ff-only`. Check
    `gh auth status` and that a remote exists (if not, note it; amp:ship stops there).
+   Then check the project files of both tools without writing:
+   `node "{{claude: ${CLAUDE_PLUGIN_ROOT}/hooks/amp-hook.ts}}{{codex: <skills>/../../hooks/amp-hook.ts}}" sync --init --report`.
+   A nonzero exit (the instruction files differ in a way amp won't settle) is a **stop** with its
+   message. When `node` is missing or older than 22.18 (`node --version`), report "needs Node ≥
+   22.18" and {{claude: continue; at step 5 ledger `Ruling: sync skipped — node not found — the session-start sync still ran` (for an old one, `node <version> too old` in place of `node not found`), and skip the sync after branching too.}}{{codex: **stop**: amp's Codex hooks and sync need it.}}
 5. `WS=$(bash "${CLAUDE_PLUGIN_ROOT}/skills/build/scripts/amp-workspace" <NN>-<slug>)`. If `$WS/progress.md`
    or `$WS/decisions.md` already exists, **resume** at the stage they show (with `git log` and the
    branch as ground truth) instead of restarting, and append the `Stage:` line of the stage it
@@ -54,12 +59,19 @@ the grill.
    in the order of Steps a project can turn off, joined by ", ") or `Off: none`. With at least one
    step off, tell the user `Steps off for this project: <names>.` The line is written once, at
    ledger creation: a resumed run never rewrites it and doesn't repeat the notice.
+   Then append `Tool: {{claude: claude}}{{codex: codex}}`, on a new run and on a resume whose last
+   `Tool:` line is missing or names the other tool. A run continued from the other tool resumes
+   from the ledger and `git log` alone: its agent sessions can't be resumed here, so use fresh
+   agents and the checker fallback.
 
 ## 1–2. Grill, then branch
 
 Run `amp:grill`. After the user confirms: `git switch -c <type>/<NN>-<slug>` from the updated
-default branch, then append `Branch: <branch>` and `Stage: design` to the ledger. This is the
-start of autonomy.
+default branch, then
+`node "{{claude: ${CLAUDE_PLUGIN_ROOT}/hooks/amp-hook.ts}}{{codex: <skills>/../../hooks/amp-hook.ts}}" sync --init`:
+it creates and commits the other tool's files on the phase branch (`chore(amp): sync …`); a
+nonzero exit is a stop with its message. Then append `Branch: <branch>` and `Stage: design` to the
+ledger. This is the start of autonomy.
 
 When `Grill` is off, don't run amp:grill and ask nothing; for a bug or hotfix, still run the
 amp:debug investigation first. Write `$WS/decisions.md` yourself from the request and the sources
@@ -90,14 +102,22 @@ conflicts, ambiguities and plan defects yourself, with the spec as the authority
    that every reading is a guess; or a cap tripped in amp:ship (verify, CI, merge protection).
 
 When stopping, first append `Stage: stopped — <what is needed>` to the ledger, then send one short
-message saying exactly what is needed and why. Send a PushNotification if that tool is available.
+message saying exactly what is needed and why. {{claude: Send a PushNotification if that tool is available.}}{{codex: amp's `Stop` hook raises the alert.}}
 Wait, then resume from the ledger and append the `Stage:` line of the stage it continues.
 
 ## Model routing
 
+<!-- claude -->
 Reviewer and implementer run at high effort, checker and scout at medium. The model of each task
 type is the user's choice, set in the plugin's settings (`/amp-models`, or the amp rows under
 `/config`).
+<!-- /claude -->
+<!-- codex -->
+Reviewer and implementer run at high effort, checker and scout at medium (their
+`.codex/agents/amp-<role>.toml`, written by the sync). The model of each role is the user's
+choice, pinned in `.codex/amp.json` (`$amp:models` edits it; personal, never committed):
+`models.<role>`, and `models.escalation` and `models.fallback`; `null` = the session model.
+<!-- /codex -->
 
 | Role | Runs as |
 |---|---|
@@ -109,9 +129,46 @@ type is the user's choice, set in the plugin's settings (`/amp-models`, or the a
 | Scoped re-review fallback (reviewer not resumable) | `amp:checker` |
 | Re-dispatch when a model is unavailable (fallback) | same agent + `model` |
 
+<!-- claude -->
 **Dispatch amp agents without a `model` parameter:** the plugin assigns each its configured model.
 Pass `model` only for escalation and fallback, with the value the **amp model routing** section of
 your system prompt names. Never set `CLAUDE_CODE_SUBAGENT_MODEL`: it outranks the settings.
+<!-- /claude -->
+<!-- codex -->
+**Spawning.** Every dispatch is a `spawn_agent` call with `agent_type: "amp-<role>"` and the
+filled dispatch template as `message`. Read `.codex/amp.json` and pass `model` when the role's pin
+is not `null`: `models.<role>`, for escalation `models.escalation`, for fallback
+`models.fallback`; with `null`, pass no `model`. Spawn independent agents (parallel scouts) before
+waiting on any of them. If `agent_type` is unknown (the sync wrote `.codex/agents/` after this
+session started), stop: tell the user to start a new Codex session and say "continue".
+
+Codex has two multi-agent versions; follow the one whose tools you have:
+
+- **v2** (`followup_task` exists): every spawn also passes `task_name: "<role>_<task id>"` and
+  `fork_turns: "none"`. A name uses only lowercase letters, digits and `_` (task `3a` stays `3a`)
+  and never repeats: add `_r<R>` in fix round R, `_retry<k>` for the k-th BLOCKED retry and
+  `_redo` for a dropped task's redo. For example `implementer_3`, `reviewer_3`, `checker_3_r2`,
+  `implementer_3_r4`, `scout_<short_slug>`, `reviewer_spec`, `reviewer_plan`, `reviewer_roadmap`,
+  `reviewer_final`, `implementer_final`, `checker_final`, `implementer_ci_<k>` (the k-th CI fix).
+  Without `fork_turns: "none"` the spawn forks your whole history into the agent, which breaks
+  reviewer independence and multiplies context cost; the brief is the agent's only context.
+  `wait_agent` only reports that a wait finished and each agent's status contract arrives as a
+  message: call `wait_agent` again until every spawned agent's message has arrived.
+- **v1** (no `followup_task`): `wait_agent` returns the agent's result.
+
+A `wait_agent` timeout means wait again.
+
+**Resuming.** A live implementer (fix rounds 1–3, after `NEEDS_CONTEXT`) and a live reviewer (its
+re-reviews: fix rounds, the final fix wave, a document's confirmation) are resumed, never spawned
+again: `followup_task` (v2) or `send_input` (v1), and `resume_agent` first when the agent was
+closed. Only when that fails is a fresh agent spawned: `amp-checker` for a fix round, `amp-reviewer`
+for a document.
+
+**Closing.** Close with `close_agent` each checker and scout as soon as its result is read, each
+reviewer when its task is complete or dropped or its document's confirmation ends (at once when
+nothing loops), and each implementer when its task is complete or dropped, or before any fresh
+implementer spawn for the same task (round 4, a BLOCKED retry).
+<!-- /codex -->
 
 **Fallback (automatic, no question):** when a dispatch fails because its model is unavailable
 (usage/rate limit, 429, overloaded), re-dispatch the same prompt with the fallback model, ledger
@@ -123,7 +180,7 @@ the resume exact. Record every fallback in the PR's Rulings.
 
 ## Project amp configuration
 
-Projects declare their specifics in `CLAUDE.md` under a heading `## amp configuration`: a table of
+Projects declare their specifics in {{claude: `CLAUDE.md`}}{{codex: `AGENTS.md` (equal to `CLAUDE.md` after a sync)}} under a heading `## amp configuration`: a table of
 key → value. Every key is optional and has a default:
 
 | Key | Default |
@@ -149,7 +206,7 @@ key → value. Every key is optional and has a default:
 ## Steps a project can turn off
 
 Every step is on unless the project's amp configuration sets its row to `off`. Spec, plan, PR,
-merge, docs sweep and close-out always run. The user's `/amp-steps` pane edits these rows.
+merge, docs sweep and close-out always run. The user's {{claude: `/amp-steps` pane}}{{codex: `$amp:steps` skill}} edits these rows.
 
 | Step | Off: what does not run | Owner |
 |---|---|---|

@@ -498,6 +498,16 @@ holds skills/ship/SKILL.md 'run_in_background'
 holds skills/lean/SKILL.md '(`agents/implementer.md`'
 ok
 
+case=skills-pipeline
+# the pipeline skills: each tree carries its tool's mechanics, the intake sync and the Tool: line
+holds skills/phase/SKILL.md 'sync --init --report' 'Tool: claude'
+lacks skills/phase/SKILL.md spawn_agent request_user_input AGENTS.md
+holds codex/skills/phase/SKILL.md 'sync --init --report' 'Tool: codex' spawn_agent .codex/amp.json '$amp:phase' '<skills>'
+lacks codex/skills/phase/SKILL.md AskUserQuestion SendMessage CLAUDE_PLUGIN_ROOT PushNotification
+holds codex/skills/grill/SKILL.md plain
+lacks codex/skills/grill/SKILL.md AskUserQuestion
+ok
+
 case=lean-in-agents
 # the agents carry the lean rules, so no dispatch loads amp:lean
 holds agents/implementer.md '## Lean rules' 'Does this need to exist?' 'accessibility basics' 'data loss' 'lean: <ceiling>' 'shared code' 'calibration knobs' 'string and dynamic references'

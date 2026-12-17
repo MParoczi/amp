@@ -10,7 +10,7 @@ assumed. Finding facts is your job. Making decisions is theirs.
 
 ## 0. Before the first question
 
-Read what already answers questions: the prompt (phase prompt or request), `CLAUDE.md`, the
+Read what already answers questions: the prompt (phase prompt or request), `AGENTS.md`, the
 roadmap and its carry-forward/parked items addressed to this phase, earlier specs and ADRs, and the
 code the work touches. A decision already fixed by any of these is **settled**. Cite it in the
 summary and don't re-ask it. Ask only where the sources leave something open, disagree with each
@@ -49,10 +49,10 @@ prerequisite: only the questions downstream of it wait, so ask the rest of the f
 The **frontier** is every open decision whose prerequisites are all settled and that no running
 scout blocks. Ask the whole frontier in one round:
 
-- **Enumerable options:** use the AskUserQuestion tool, up to 4 questions per call. Put the
-  recommended option first, labelled "(Recommended)". Each question gets 1–3 sentences of context
-  and options that state their trade-off. If the frontier has more than 4, ask first the ones that
-  unblock the most downstream decisions.
+- **Enumerable options:** ask in plain chat, in the numbered format below, with the options as its
+  choices. Put the recommended option first, labelled "(Recommended)". Each question gets 1–3
+  sentences of context and options that state their trade-off. (`request_user_input` works only in
+  Plan mode; never ask the user to switch modes.)
 - **Open-ended:** use numbered text, one block per question:
 
   ```

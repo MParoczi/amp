@@ -35,7 +35,7 @@ A "new" without a reason that survives a search is a design smell.
 
 ## 2. Project design process (UX-bearing work)
 
-If the project defines a design process (named in its amp configuration or `CLAUDE.md`, e.g. a
+If the project defines a design process (named in its amp configuration or `AGENTS.md`, e.g. a
 design playbook, `/design-explore`, render/preview skills), run the steps it names for this surface
 now, before writing the spec. Their outputs (briefs, chosen directions, screenshots, choreography)
 are inputs the spec cites. Visual decisions the agent cannot judge from pixels alone are a
@@ -60,7 +60,7 @@ it). Sections, each scaled to the work (a sentence is fine where a sentence suff
 7. **Testing strategy**: the seams under test, the test levels, and the fixtures and emulators the
    project's test doctrine requires. When `Tests` is off (amp:phase, Steps a project can turn
    off), this section is the `Tests: off` line, verbatim.
-8. **Docs impact**: every document that must change (README, CLAUDE.md, roadmap, user docs, ADRs,
+8. **Docs impact**: every document that must change (README, AGENTS.md, roadmap, user docs, ADRs,
    project skills) and what changes in it.
 9. **Review Focus**: the ≤ 5 input classes or failure modes the spec implies but tests might miss,
    and which are most likely to bite a real user. One line each, naming the condition and the
@@ -76,7 +76,7 @@ requirement readable two ways. YAGNI ruthlessly.
    invented? Fix inline.
 2. **Independent review:** dispatch `amp-reviewer` with `<skills>/build/prompts/document-review.md`
    (mode: spec) and the spec, decisions and prompt paths. If it returns Critical or Important
-   issues, fix them and run one confirmation re-review: resume the same reviewer via SendMessage
+   issues, fix them and run one confirmation re-review: resume the same reviewer (amp:phase, Model routing: Resuming)
    with "Confirmation re-review: the document changed; verify each Critical/Important issue you raised
    is resolved and flag only new Critical/Important problems in the changes." If the resume fails,
    dispatch a fresh reviewer with the document-review template.

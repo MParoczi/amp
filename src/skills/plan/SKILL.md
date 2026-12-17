@@ -108,7 +108,7 @@ When `Document reviews` is off, skip the review below; the self-review stands, a
 are still committed together.
 
 Dispatch `amp:reviewer` with `${CLAUDE_PLUGIN_ROOT}/skills/build/prompts/document-review.md` (mode: plan), passing the plan
-and spec paths. Fix Critical/Important issues and run at most one confirmation re-review: resume the same reviewer via SendMessage
+and spec paths. Fix Critical/Important issues and run at most one confirmation re-review: resume the same reviewer {{claude: via SendMessage}}{{codex: (amp:phase, Model routing: Resuming)}}
 with "Confirmation re-review: the document changed; verify each Critical/Important issue you raised
 is resolved and flag only new Critical/Important problems in the changes." If the resume fails,
 dispatch a fresh reviewer with the document-review template.
