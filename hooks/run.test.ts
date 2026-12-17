@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { activeRun, latestRun, ownerOf, parseLedger, planTaskCount, resumeText, stageAlert, statusDetail, statusText } from './run.ts'
+import { activeRun, latestRun, ownerOf, parseLedger, planFile, planTaskCount, resumeText, stageAlert, statusDetail, statusText } from './run.ts'
 
 const LEDGER = '.amp/04-x/progress.md'
 
@@ -120,6 +120,13 @@ describe('amp ledger parser', () => {
   test('plan tasks are counted by their headings', async () => {
     expect(planTaskCount('### Task 1: a\n### Task 2a: b')).toBe(2)
     expect(planTaskCount('# Plan\n### Tasks\n#### Task 1: no')).toBe(0)
+  })
+
+  test('planFile keeps an absolute path and joins a relative one under the root, once', async () => {
+    expect(planFile('/r', '/abs/p.md')).toBe('/abs/p.md')
+    expect(planFile('/r', 'C:\\abs\\p.md')).toBe('C:\\abs\\p.md')
+    expect(planFile('C:\\r\\', 'docs/p.md')).toBe('C:\\r/docs/p.md')
+    expect(planFile('/r/', '.git/info/exclude')).toBe('/r/.git/info/exclude')
   })
 
   test('the resume section names the run and how to continue it', async () => {

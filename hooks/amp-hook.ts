@@ -17,19 +17,17 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { dirname } from 'node:path'
 
 import { guardViolation, patchPaths, readOnlyViolation, roleOfType, type ReadOnlyRole } from './guard.ts'
-import { activeRun, latestRun, ownerOf, parseLedger, planFile, planTaskCount, resumeText, stageAlert, statusText, taskRow, type Run } from './run.ts'
+import { MAX_LEDGER, activeRun, latestRun, ownerOf, parseLedger, planFile, planTaskCount, resumeText, stageAlert, statusText, taskRow, type Run } from './run.ts'
 import { STEPS, readSteps, setStep } from './steps.ts'
-import { runSync, type SyncIo, type SyncOptions } from './sync.ts'
+import { isObject, runSync, type SyncIo, type SyncOptions } from './sync.ts'
 
 const COMMANDS = ['session-start', 'pre-tool-use', 'stop', 'sync', 'run', 'steps']
 const USAGE = 'usage: amp-hook.ts session-start | pre-tool-use | stop | sync [--init] [--commit|--write|--report] | run | steps [<Step> on|off]'
-const MAX_LEDGER = 4 * 1024 * 1024
 const INSTRUCTIONS = ['CLAUDE.md', 'AGENTS.md']
 
 type Payload = Record<string, unknown>
 type Candidate = { run: Run; mtimeMs: number }
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const str = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
 /** A git command run in `cwd`; a failure to start git counts as a non-zero exit. */

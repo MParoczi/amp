@@ -4,6 +4,7 @@
  * Claude's mods and the Node CLI hand it their file and git access through SyncIo.
  */
 
+import { planFile } from './run.ts'
 import { HEADING } from './steps.ts'
 
 export type SyncIo = {
@@ -33,12 +34,6 @@ const EXCLUDED = '/.codex/amp.json'
 /** `rel` under `base`, '/'-separated. */
 function at(base: string, rel: string): string {
   return `${base.replace(/[\\/]+$/, '')}/${rel}`
-}
-
-/** A path git printed: absolute as is, else relative to the root. */
-function gitPath(io: SyncIo, out: string): string {
-  const path = out.trim()
-  return /^(?:[a-zA-Z]:)?[\\/]/.test(path) ? path : at(io.root, path)
 }
 
 const lf = (text: string) => text.replace(/\r\n/g, '\n')
@@ -129,7 +124,7 @@ async function mirror(pass: Pass, claude: string | undefined, agents: string | u
   await put(pass, older.name, winner.text, `overwritten by ${winner.name}, edited later`, winner.was === 'clean' ? undefined : `${winner.name} is not committed`)
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Step 3 (R2): `.claude/settings.json` enables the amp plugin and knows its marketplace; nothing present is changed. */
 async function ensureClaude(pass: Pass): Promise<void> {
@@ -194,7 +189,7 @@ async function ensureCodex(pass: Pass): Promise<void> {
   if (!pass.repo) return
   const { code, out } = await io.git('rev-parse', '--git-path', 'info/exclude')
   if (code !== 0) return void pass.notes.push(`could not find git's info/exclude; ${AMP_JSON} is not excluded`)
-  const exclude = gitPath(io, out)
+  const exclude = planFile(io.root, out.trim())
   const text = (await io.read(exclude)) ?? ''
   if (text.split(/\r?\n/).some(line => line.trim() === EXCLUDED || line.trim() === AMP_JSON)) return
   if (pass.mode === 'report') return void pass.would.push(out.trim())
@@ -209,7 +204,7 @@ async function noCommit(pass: Pass): Promise<string | undefined> {
   if ((await io.git('rev-parse', '--verify', '-q', 'HEAD')).code !== 0) return 'the repository has no commits yet'
   for (const name of ['MERGE_HEAD', 'rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'BISECT_LOG']) {
     const { code, out } = await io.git('rev-parse', '--git-path', name)
-    if (code === 0 && (await io.mtimeMs(gitPath(io, out))) !== undefined) return 'a merge, rebase, cherry-pick, revert or bisect is in progress'
+    if (code === 0 && (await io.mtimeMs(planFile(io.root, out.trim()))) !== undefined) return 'a merge, rebase, cherry-pick, revert or bisect is in progress'
   }
   return undefined
 }

@@ -1,7 +1,7 @@
 import type { EngineInterface, PluginOptions, Register, RenderPropsOf, ThemeKey, ToolCallInput } from 'claude-code'
 
 import { guardViolation, readOnlyViolation, roleOf } from './guard.ts'
-import { activeRun, ownerOf, parseLedger, planFile, planTaskCount, resumeText, stageAlert, statusDetail, statusText, taskRow, type Run, type Stage } from './run.ts'
+import { MAX_LEDGER, activeRun, ownerOf, parseLedger, planFile, planTaskCount, resumeText, stageAlert, statusDetail, statusText, taskRow, type Run, type Stage } from './run.ts'
 import { STEPS, STEP_HELP, hasStepRows, readSteps, setStep, type Step, type Switch } from './steps.ts'
 import { runSync, type SyncIo } from './sync.ts'
 
@@ -98,7 +98,6 @@ async function openPane($: EngineInterface, id: string, title: string) {
 
 const RUN_PANE = 'amp-run'
 const NO_RUN = 'No amp run in this repository.'
-const MAX_LEDGER = 4 * 1024 * 1024
 
 /** The repository root (`git rev-parse --show-toplevel`); undefined keeps the run hooks idle. */
 let root: string | undefined

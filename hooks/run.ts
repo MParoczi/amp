@@ -13,7 +13,10 @@ export type Run = {
   tool?: Tool   // the tool that last started or resumed the run
 }
 
-const STAGES: readonly Stage[] = ['grill', 'gate', 'design', 'plan', 'build', 'ship', 'merged', 'stopped']
+/** The largest ledger the hooks read; a bigger one is skipped (spec §6). */
+export const MAX_LEDGER = 4 * 1024 * 1024
+
+const STAGES: readonly Stage[] =['grill', 'gate', 'design', 'plan', 'build', 'ship', 'merged', 'stopped']
 const TOOLS: readonly Tool[] = ['claude', 'codex']
 
 /** Applies a task line to its row (spec §5.6): a line of known form sets the state, any other only the text. */
@@ -120,9 +123,9 @@ export function taskRow(t: TaskRow): string {
   return `  Task ${t.id} · ${t.state}${t.round === undefined ? '' : ` r${t.round}`}${t.worktree ? ` · ${t.worktree.split(/[\\/]/).at(-1)}` : ''}`
 }
 
-/** The plan's absolute path: as written when absolute, else under the root. */
+/** A path the ledger or git printed, made absolute: as written when absolute, else under the root. */
 export function planFile(root: string, planPath: string): string {
-  return /^([a-zA-Z]:)?[\\/]/.test(planPath) ? planPath : `${root}/${planPath}`
+  return /^([a-zA-Z]:)?[\\/]/.test(planPath) ? planPath : `${root.replace(/[\\/]+$/, '')}/${planPath}`
 }
 
 /** The alert a run's stage change to gate, stopped or merged raises. */
