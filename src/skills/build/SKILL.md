@@ -17,12 +17,10 @@ Dispatch templates: `${CLAUDE_SKILL_DIR}/prompts/`.
 <!-- codex -->
 
 Every dispatch below is a `spawn_agent` call with `agent_type: "amp-<role>"`; spawning, resuming,
-closing and an unknown agent type follow amp:phase, Model routing. A task's reviewer stays open
-through its fix loop: each re-review resumes it with `send_input` (`followup_task` in v2), after
-`resume_agent` when it was closed, and only when that fails goes to `amp-checker`. Close a task's
-implementer and reviewer (or checker) with `close_agent` when the task completes (a worktree task
-after **Integration**) or drops, and the final reviewer and implementer after the final fix wave's
-re-check (at once when nothing loops).
+closing and an unknown agent type follow amp:phase, Model routing. A worktree task's implementer
+stays open through **Integration** (its steps 1–2 resume it), and the final reviewer and
+implementer close with `close_agent` after the final fix wave's re-check (at once when nothing
+loops).
 <!-- /codex -->
 
 ## Setup
@@ -52,7 +50,7 @@ re-check (at once when nothing loops).
 
    Rule on every conflict, with the spec as the authority:
    `Ruling: <decision> — <why> — <cost if wrong>`. When the **Scheduling** cap is 1, ledger
-   `Parallel: off — Parallel tasks: 1`.
+   `Parallel: off — Parallel tasks: 1`{{codex: , or `Parallel: off — cap 1 (agents.max_concurrent_threads_per_session unset)` when that unset setting made it 1}}.
 
 ## The task loop (per task, in its tree; never two implementers in the same tree)
 
@@ -115,9 +113,9 @@ and count as one task in scheduling.
   A task in flight keeps two agents open (its implementer and its reviewer or checker), so the cap
   is also at most half the session's `agents.max_concurrent_threads_per_session` (legacy
   `agents.max_threads`), rounded down and at least 1, read from the project's `.codex/config.toml`,
-  else `~/.codex/config.toml`. When the setting is unset, use 1 (sequential): its default isn't
-  documented. Ledger a cap this lowers as
-  `Ruling: cap <C> — max_concurrent_threads_per_session <T | unset> — a slower build if more threads were free`.
+  else `$CODEX_HOME/config.toml` (default `~/.codex`). When the setting is unset, use 1
+  (sequential): its default isn't documented. Ledger any other cap the setting lowers as
+  `Ruling: cap <C> — max_concurrent_threads_per_session <T> — a slower build if more threads were free`.
 <!-- /codex -->
 - **Ready** (a task, against a set F of tasks in flight) = not started, not dropped, every
   `Depends on` task **complete** (merged into the phase branch, never merely `DONE`), and no

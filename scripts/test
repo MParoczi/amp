@@ -512,10 +512,10 @@ case=skills-build
 # the build stage and its agents: each tree carries its tool's mechanics; the Codex agents are the
 # four-key TOML shape and the read-only roles state the rule Codex can't sandbox
 holds codex/skills/build/SKILL.md spawn_agent close_agent update_plan max_concurrent_threads_per_session
-lacks codex/skills/build/SKILL.md TaskCreate SendMessage
+lacks codex/skills/build/SKILL.md TaskCreate TodoWrite SendMessage /amp-steps CLAUDE_PLUGIN_ROOT
 holds skills/build/SKILL.md TaskCreate
 lacks skills/build/SKILL.md spawn_agent
-lacks codex/skills/build/prompts/implement.md SendMessage
+for p in implement re-review; do lacks "codex/skills/build/prompts/$p.md" SendMessage; done
 for r in reviewer:high implementer:high checker:medium scout:medium; do
   a=amp-${r%%:*}; f=codex/agents/$a.toml
   # the keys up to the developer_instructions block (the block's body is one string)
@@ -523,7 +523,10 @@ for r in reviewer:high implementer:high checker:medium scout:medium; do
   [ "$keys" = 'description developer_instructions model_reasoning_effort name ' ] || fail "$a: keys are '$keys'"
   grep -qxF "model_reasoning_effort = \"${r#*:}\"" "$ROOT/$f" || fail "$a: effort is not ${r#*:}"
   lacks "$f" /amp-models
-  case $a in amp-implementer) ;; *) holds "$f" 'write only the report file under .amp/' ;; esac
+  case $a in
+    amp-reviewer|amp-checker) holds "$f" 'write only the report file under .amp/' ;;
+    amp-scout) holds "$f" 'write only your findings file (under .amp/' ;;
+  esac
 done
 ok
 
