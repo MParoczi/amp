@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { activeRun, latestRun, parseLedger, planTaskCount, resumeText, stageAlert, statusDetail, statusText } from './run.ts'
+import { activeRun, latestRun, ownerOf, parseLedger, planTaskCount, resumeText, stageAlert, statusDetail, statusText } from './run.ts'
 
 const LEDGER = '.amp/04-x/progress.md'
 
@@ -150,6 +150,16 @@ describe('amp ledger parser', () => {
     const twin = { run: parseLedger('twin', LEDGER, 'Stage: build'), mtimeMs: 100 }
     expect(latestRun([older, twin])?.key).toBe('old')
     expect(activeRun([older, twin])?.key).toBe('old')
+  })
+
+  test('ownerOf is the newest unmerged run on the branch, a run with no Branch owning the default branch', async () => {
+    const at = (key: string, text: string, mtimeMs: number) => ({ run: parseLedger(key, LEDGER, text), mtimeMs })
+    const runs = [at('x', 'Stage: build\nBranch: feature/x', 100), at('y', 'Stage: plan\nBranch: feature/y', 200), at('g', 'Stage: grill', 50)]
+    expect(ownerOf(runs, 'feature/x', 'main')?.key).toBe('x')
+    expect(ownerOf(runs, 'main', 'main')?.key).toBe('g')
+    expect(ownerOf(runs, 'feature/z', 'main')).toBeUndefined()
+    expect(ownerOf(runs, undefined, 'main')).toBeUndefined()
+    expect(ownerOf([at('m', 'Stage: merged — u\nBranch: feature/x', 300)], 'feature/x', 'main')).toBeUndefined()
   })
 
   test('stageAlert gives the gate, stopped and merged toasts, nothing for other stages', async () => {

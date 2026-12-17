@@ -110,6 +110,21 @@ export function activeRun(candidates: Candidate[]): Run | undefined {
   return latestRun(candidates.filter(c => c.run.stage !== 'merged'))
 }
 
+/** The newest unmerged run that owns `branch` (spec R7): its Branch, or the default branch while it has none. */
+export function ownerOf(candidates: Candidate[], branch: string | undefined, defaultBranch: string): Run | undefined {
+  return branch === undefined ? undefined : activeRun(candidates.filter(c => branch === (c.run.branch ?? defaultBranch)))
+}
+
+/** A task's row in `/amp-run` and `$amp:run`: id, state, fix round and worktree directory. */
+export function taskRow(t: TaskRow): string {
+  return `  Task ${t.id} · ${t.state}${t.round === undefined ? '' : ` r${t.round}`}${t.worktree ? ` · ${t.worktree.split(/[\\/]/).at(-1)}` : ''}`
+}
+
+/** The plan's absolute path: as written when absolute, else under the root. */
+export function planFile(root: string, planPath: string): string {
+  return /^([a-zA-Z]:)?[\\/]/.test(planPath) ? planPath : `${root}/${planPath}`
+}
+
 /** The alert a run's stage change to gate, stopped or merged raises. */
 export function stageAlert(run: Run): string | undefined {
   if (run.stage === 'gate') return 'amp: grill summary ready — confirm to start the run'

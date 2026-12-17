@@ -1,8 +1,9 @@
 import type { EngineInterface, PluginOptions, Register, RenderPropsOf, ThemeKey, ToolCallInput } from 'claude-code'
 
 import { guardViolation, readOnlyViolation, roleOf } from './guard.ts'
-import { activeRun, parseLedger, planTaskCount, resumeText, stageAlert, statusDetail, statusText, type Run, type Stage } from './run.ts'
+import { activeRun, ownerOf, parseLedger, planFile, planTaskCount, resumeText, stageAlert, statusDetail, statusText, taskRow, type Run, type Stage } from './run.ts'
 import { STEPS, STEP_HELP, hasStepRows, readSteps, setStep, type Step, type Switch } from './steps.ts'
+import { runSync, type SyncIo } from './sync.ts'
 
 /*
  * amp model routing. The plugin's `userConfig` holds one model per task type (the `/config` rows
@@ -25,6 +26,10 @@ import { STEPS, STEP_HELP, hasStepRows, readSteps, setStep, type Step, type Swit
  * Alerts (spec §5.3): in the main loop, a toast and a sound when a run reaches gate, stopped or
  * merged, and when a question is asked after the grill. An amp agent's tool row names its role,
  * model and task, and its first result line once it completes.
+ *
+ * The project-file sync (spec §5.2, R7): session start, after the commands are registered, runs
+ * hooks/sync.ts through `$` and toasts its notes; it only reports on the default branch, a detached
+ * HEAD or a branch an unmerged run owns.
  *
  * The `/amp-steps` pane (spec 08 §5.2): one picker per step switch of `<root>/CLAUDE.md`, written at
  * once through hooks/steps.ts, and a button that commits only that file. Git runs as `git -C <root>`.
@@ -144,7 +149,7 @@ async function findDefaultBranch($: EngineInterface): Promise<string> {
 async function planTotal($: EngineInterface, run: Run): Promise<number | undefined> {
   const plan = run.planPath
   if (root === undefined || plan === undefined) return undefined
-  const path = /^([a-zA-Z]:)?[\\/]/.test(plan) ? plan : `${root}/${plan}`
+  const path = planFile(root, plan)
   try {
     const { mtimeMs } = await $.fs.stat(path)
     let known = totals.get(path)
@@ -203,6 +208,45 @@ async function refresh($: EngineInterface, isMain: boolean): Promise<Run | undef
     show($)
   }
   return active
+}
+
+/** `$`'s file and git access for the project-file sync (spec §5.2); git runs as `git -C <root>`. */
+function syncIo($: EngineInterface, root: string): SyncIo {
+  return {
+    root,
+    pluginRoot: $.plugin.root,
+    read: async path => ((await $.fs.exists(path)) ? await $.fs.read(path) : undefined),
+    write: (path, text) => $.fs.write(path, text),
+    mtimeMs: path => $.fs.stat(path).then(stat => stat.mtimeMs, () => undefined),
+    git: async (...args) => {
+      try {
+        const { exitCode, stdout, stderr } = await $.process.run(['git', '-C', root, ...args])
+        return { code: exitCode, out: exitCode === 0 ? stdout : `${stdout}${stderr}` }
+      } catch (error) {
+        // git did not run: neither 0 nor 1, so nothing counts as clean or as not ignored
+        return { code: -1, out: reason(error) }
+      }
+    },
+  }
+}
+
+/**
+ * The session-start sync (spec R7): it only reports on a detached HEAD, the default branch or a branch
+ * an unmerged run owns, else writes and commits. A stop alerts first, the other notes toast together;
+ * a failure toasts and never breaks session start.
+ */
+async function startSync($: EngineInterface, root: string) {
+  try {
+    const branch = await git($, 'branch', '--show-current')
+    const owned = ownerOf([...ledgers.values()], branch, defaultBranch)
+    const result = await runSync(syncIo($, root), { mode: branch === undefined || branch === defaultBranch || owned ? 'report' : 'commit' })
+    const notes = result.notes.filter(note => note !== result.stopped)
+    if (result.wrote.includes('CLAUDE.md')) notes.push('restart to load the new instruction file')
+    if (result.stopped !== undefined) alert($, `amp sync stopped: ${result.stopped}`)
+    if (notes.length > 0) $.ui.toast(`amp sync: ${notes.join('; ')}`)
+  } catch (error) {
+    $.ui.toast(`amp sync failed: ${reason(error)}`)
+  }
 }
 
 /** The active run when it owns the current branch: its Branch, or the default branch while it has none. */
@@ -266,7 +310,7 @@ function runLines(run: Run, total: number | undefined): string[] {
     `amp run ${run.key} · ${run.branch ?? 'no branch yet'}`,
     `Stage: ${run.stage}${run.note ? ` — ${run.note}` : ''}`,
     `Tasks: ${done} complete of ${total === undefined ? `${run.tasks.length} started` : `${total} planned`}`,
-    ...run.tasks.map(t => `  Task ${t.id} · ${t.state}${t.round === undefined ? '' : ` r${t.round}`}${t.worktree ? ` · ${t.worktree.split(/[\\/]/).at(-1)}` : ''}`),
+    ...run.tasks.map(taskRow),
     `Parked ${run.parked} · rulings ${run.rulings} · fallbacks ${run.fallbacks.length}`,
     `Parallel: ${run.parallelOff === undefined ? 'on' : `off — ${run.parallelOff}`}`,
     `Steps off: ${run.off === undefined ? 'not recorded (the CLAUDE.md table applies)' : run.off.join(', ') || 'none'}`,
@@ -352,6 +396,7 @@ export const register: Register = (on, options) => {
     active = await scan($)
     checkStages($)
     show($)
+    if (root !== undefined) await startSync($, root)
     return next(e)
   })
 

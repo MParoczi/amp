@@ -17,7 +17,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'n
 import { dirname } from 'node:path'
 
 import { guardViolation, patchPaths, readOnlyViolation, roleOfType, type ReadOnlyRole } from './guard.ts'
-import { activeRun, latestRun, parseLedger, planTaskCount, resumeText, stageAlert, statusText, type Run } from './run.ts'
+import { activeRun, latestRun, ownerOf, parseLedger, planFile, planTaskCount, resumeText, stageAlert, statusText, taskRow, type Run } from './run.ts'
 import { STEPS, readSteps, setStep } from './steps.ts'
 import { runSync, type SyncIo, type SyncOptions } from './sync.ts'
 
@@ -151,7 +151,7 @@ async function sessionStart(input: Payload): Promise<object | undefined> {
   const root = rootOf(str(input.cwd) ?? process.cwd())
   const branch = gitText(root, 'branch', '--show-current')
   const defaultBranch = defaultBranchOf(root)
-  const owned = branch === undefined ? undefined : activeRun(candidates(root).filter(c => branch === (c.run.branch ?? defaultBranch)))
+  const owned = ownerOf(candidates(root), branch, defaultBranch)
   const result = await runSync(nodeIo(root), { mode: branch === undefined || branch === defaultBranch || owned ? 'report' : 'commit' })
   const notes = [...result.notes]
   if (result.wrote.includes('AGENTS.md')) notes.push('restart to load the new instruction file')
@@ -194,9 +194,8 @@ function run(): void {
   const root = rootOf(process.cwd())
   const active = activeRun(candidates(root))
   if (active === undefined) return void console.log('No amp run in this repository.')
-  const plan = active.planPath && read(/^([a-zA-Z]:)?[\\/]/.test(active.planPath) ? active.planPath : `${root}/${active.planPath}`)
-  const rows = active.tasks.map(t => `  Task ${t.id} · ${t.state}${t.round === undefined ? '' : ` r${t.round}`}${t.worktree ? ` · ${t.worktree.split(/[\\/]/).at(-1)}` : ''}`)
-  console.log([statusText(active, (plan && planTaskCount(plan)) || undefined), ...rows].join('\n'))
+  const plan = active.planPath && read(planFile(root, active.planPath))
+  console.log([statusText(active, (plan && planTaskCount(plan)) || undefined), ...active.tasks.map(taskRow)].join('\n'))
 }
 
 /** `steps`: prints the step switches, or sets one in every existing instruction file (`$amp:steps`). */

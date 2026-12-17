@@ -8,7 +8,8 @@ import { STEPS, STEP_HELP, setStep } from './steps.ts'
  * The host the run hooks see. The kit has no fs, network or process: these test hooks sit beneath
  * the plugin and answer `$.fs`, `$.process.run`, `$.agent.list`, `$.ui.status` (recorded to prove the
  * plugin never calls it), `$.ui.toast`, `$.ui.open`, `$.audio.play`, plus the bottoms a session start, a command, a prompt (with the
- * session model), a tool call and a finished turn need.
+ * session model), a tool call and a finished turn need. A directory exists while a file is under it.
+ * The session-start sync's toasts (`amp sync…`) are kept apart in `syncToasts`.
  */
 type Exit = { exitCode: number; stdout?: string; stderr?: string }
 type Host = {
@@ -17,14 +18,14 @@ type Host = {
   agents: { id: string; type: string }[]
   cwd: string                                               // what $.session.cwd() answers
   runs: string[][]; writes: { path: string; text: string }[]; opened: string[]   // every process.run argv, fs.write and ui.open id, in order
-  status: (string | undefined)[]; toasts: string[]; sounds: string[]
+  status: (string | undefined)[]; toasts: string[]; syncToasts: string[]; sounds: string[]
   writeError?: string; garbledReads: number                 // fs.write denies with writeError; the next garbledReads reads answer a number
 }
 
 function fakeHost(on: On, init: Partial<Pick<Host, 'files' | 'git' | 'agents' | 'cwd'>> = {}): Host {
   const host: Host = {
     files: init.files ?? new Map(), git: init.git ?? {}, agents: init.agents ?? [], cwd: init.cwd ?? '/repo',
-    runs: [], writes: [], opened: [], status: [], toasts: [], sounds: [], garbledReads: 0,
+    runs: [], writes: [], opened: [], status: [], toasts: [], syncToasts: [], sounds: [], garbledReads: 0,
   }
   // The engine hands the hooks an absolute path in the platform's spelling (`C:\repo\.amp` on Windows).
   const norm = (path: string) => path.replace(/\\/g, '/').replace(/^[a-zA-Z]:/, '').replace(/\/+$/, '')
@@ -42,8 +43,10 @@ function fakeHost(on: On, init: Partial<Pick<Host, 'files' | 'git' | 'agents' | 
     }
     return entries.size > 0 ? { value: [...entries.values()] } : missing(e.path)
   })
+  const isDir = (path: string) => [...host.files.keys()].some(file => file.startsWith(`${norm(path)}/`))
   on('fs.stat', (_, e) => {
     const file = host.files.get(norm(e.path))
+    if (file === undefined && isDir(e.path)) return { value: { kind: 'dir', size: 0, mtimeMs: 1, isLink: false } }
     return file ? { value: { kind: 'file', size: file.text.length, mtimeMs: file.mtimeMs, isLink: false } } : missing(e.path)
   })
   on('fs.read', (_, e) => {
@@ -52,7 +55,7 @@ function fakeHost(on: On, init: Partial<Pick<Host, 'files' | 'git' | 'agents' | 
     if (host.garbledReads > 0 && host.garbledReads--) return { value: 42 as never }
     return file.unreadable ? { deny: 'EACCES: permission denied' } : { value: file.text }
   })
-  on('fs.exists', (_, e) => ({ value: host.files.has(norm(e.path)) }))
+  on('fs.exists', (_, e) => ({ value: host.files.has(norm(e.path)) || isDir(e.path) }))
   on('fs.write', (_, e) => {
     if (host.writeError !== undefined) return { deny: host.writeError }
     host.writes.push({ path: norm(e.path), text: e.text })
@@ -73,7 +76,7 @@ function fakeHost(on: On, init: Partial<Pick<Host, 'files' | 'git' | 'agents' | 
     return { value: undefined }
   })
   on('ui.toast', (_, e) => {
-    host.toasts.push(e.text)
+    ;(e.text?.startsWith('amp sync') ? host.syncToasts : host.toasts).push(e.text)
     return { value: undefined }
   })
   on('audio.play', (_, e) => {
@@ -514,6 +517,9 @@ function claudeMd(text: string, unreadable?: true) {
   return new Map([[CLAUDE, { text, mtimeMs: 1, ...(unreadable && { unreadable }) }]])
 }
 
+/** The pane's writes: those of CLAUDE.md (the session-start sync writes the other files). */
+const claudeWrites = (host: Host) => host.writes.filter(w => w.path === CLAUDE)
+
 /** The `/amp-steps` pane drawn on a surface. */
 function mountSteps($: Engine, surface: 'terminal' | 'desktop' = 'terminal') {
   return $.ui.mount({ ...STEPS_PANE, surface, props: STEPS_PANE.props as never })
@@ -544,7 +550,7 @@ describe('amp steps pane', () => {
     await $.session.start(START)
     const ui = await mountSteps($)
     await ui.select({ key: 'step-CI', value: 'off' })
-    expect(host.writes).toEqual([{ path: CLAUDE, text: setStep(CONFIG, 'CI', 'off') }])
+    expect(claudeWrites(host)).toEqual([{ path: CLAUDE, text: setStep(CONFIG, 'CI', 'off') }])
     await ui.unmount()
   })
 
@@ -579,7 +585,7 @@ describe('amp steps pane', () => {
     host.files.set(CLAUDE, { text: CONFIG, mtimeMs: 2, unreadable: true })
     await ui.select({ key: 'step-CI', value: 'off' })
     expect(host.toasts).toEqual([`amp steps: CLAUDE.md can't be read: ${READ_ERROR}`])
-    expect(host.writes).toEqual([])
+    expect(claudeWrites(host)).toEqual([])
     await ui.unmount()
   })
 
@@ -603,9 +609,9 @@ describe('amp steps pane', () => {
     host.garbledReads = 1
     await ui.select({ key: 'step-CI', value: 'off' })
     expect(host.toasts).toEqual([expect.stringMatching(/^amp steps: could not change CI: ./)])
-    expect(host.writes).toEqual([])
+    expect(claudeWrites(host)).toEqual([])
     await ui.select({ key: 'step-CI', value: 'off' })
-    expect(host.writes).toEqual([{ path: CLAUDE, text: setStep(CONFIG, 'CI', 'off') }])
+    expect(claudeWrites(host)).toEqual([{ path: CLAUDE, text: setStep(CONFIG, 'CI', 'off') }])
     await ui.unmount()
   })
 
@@ -657,5 +663,102 @@ describe('amp steps pane', () => {
     expect((await $.command.run(STEPS_RUN)).text).toBe('amp steps: not in a git repository.')
     expect(host.opened).toEqual([])
     expect(host.writes).toEqual([])
+  })
+})
+
+/**
+ * The amp plugin's directory as the fake host spells it: the plugin under test is this repository.
+ * The test runner gives `import.meta.url`; the mods' ImportMeta type doesn't declare it.
+ */
+const PLUGIN = decodeURIComponent(new URL('..', (import.meta as unknown as { url: string }).url).pathname).replace(/^\/[a-zA-Z]:/, '').replace(/\/$/, '')
+const AGENTS = `${ROOT}/AGENTS.md`
+const SYNC_MESSAGE = 'chore(amp): sync Claude Code and Codex files'
+const CODEX_AGENTS = ['reviewer', 'implementer', 'checker', 'scout'].map(role => `.codex/agents/amp-${role}.toml`)
+/** What a sync from clean commits on a feature branch: the copy, both tools' configs and the Codex agents. */
+const COMMITTED = ['AGENTS.md', '.claude/settings.json', '.codex/config.toml', ...CODEX_AGENTS]
+const SYNC_COMMIT = ['git', '-C', ROOT, 'commit', '--no-verify', '-m', SYNC_MESSAGE, '--', ...COMMITTED]
+/** The git answers of a clean repository with commits, in which nothing the sync writes is ignored. */
+const CLEAN: Record<string, string | Exit> = {
+  [`git -C ${ROOT} status --porcelain -- CLAUDE.md`]: '',
+  [`git -C ${ROOT} rev-parse --git-path info/exclude`]: '.git/info/exclude\n',
+  [`git -C ${ROOT} rev-parse --verify -q HEAD`]: 'a1b2c3\n',
+  [`git -C ${ROOT} add -- ${COMMITTED.join(' ')}`]: '',
+  [SYNC_COMMIT.join(' ')]: '[feature/x d4e5f6] chore(amp): sync\n',
+  ...Object.fromEntries(['CLAUDE.md', ...COMMITTED].map(path => [`git -C ${ROOT} check-ignore -q -- ${path}`, { exitCode: 1 }])),
+}
+
+/** A git repository holding the given instruction files, and the plugin's Codex agents. */
+function project(instructions: Record<string, string>, ledgers: Record<string, string> = {}) {
+  const map = files(ledgers)
+  map.set(`${ROOT}/.git/HEAD`, { text: 'ref: refs/heads/feature/x\n', mtimeMs: 1 })
+  for (const [name, text] of Object.entries(instructions)) map.set(`${ROOT}/${name}`, { text, mtimeMs: 1 })
+  for (const agent of CODEX_AGENTS) map.set(`${PLUGIN}/codex/${agent.slice('.codex/'.length)}`, { text: '# Generated by scripts/render\n', mtimeMs: 1 })
+  return map
+}
+
+describe('amp session-start sync', () => {
+  test('on a feature branch an amp project with only CLAUDE.md gets AGENTS.md, both configs and the Codex agents, committed', async ($, on) => {
+    const host = fakeHost(on, { git: { ...GIT, ...CLEAN }, files: project({ 'CLAUDE.md': CONFIG }) })
+    await $.session.start(START)
+    expect(host.writes.find(w => w.path === AGENTS)?.text).toBe(CONFIG)
+    expect(host.writes.filter(w => w.path.endsWith('.toml') && w.path.includes('/.codex/agents/'))).toHaveLength(4)
+    expect(host.runs).toContainEqual(SYNC_COMMIT)
+    expect(host.runs.some(argv => argv.includes('push'))).toBe(false)
+    expect(host.syncToasts).toEqual([expect.stringContaining(`committed ${COMMITTED.join(', ')}`)])
+    expect(host.syncToasts[0]).toMatch(/^amp sync: wrote AGENTS\.md: copy of CLAUDE\.md; /)
+  })
+
+  for (const [where, branch] of [['the default branch', 'main\n'], ['a detached HEAD', '\n']] as const) {
+    test(`on ${where} it writes nothing and toasts what it would write`, async ($, on) => {
+      const host = fakeHost(on, { git: { ...GIT, ...CLEAN, 'git branch --show-current': branch }, files: project({ 'CLAUDE.md': CONFIG }) })
+      await $.session.start(START)
+      expect(host.writes).toEqual([])
+      expect(host.runs.some(argv => argv.includes('commit'))).toBe(false)
+      expect(host.syncToasts).toEqual([expect.stringContaining('would write AGENTS.md: copy of CLAUDE.md')])
+    })
+  }
+
+  test('a branch any unmerged run owns, not only the newest, is only reported', async ($, on) => {
+    const other = ['# amp ledger — 05-y', 'Stage: plan', 'Branch: feature/y'].join('\n')
+    const host = fakeHost(on, { git: { ...GIT, ...CLEAN }, files: project({ 'CLAUDE.md': CONFIG }, { '04-x': TEXT, '05-y': other }) })
+    await $.session.start(START)
+    expect(await rowText($)).toBe('amp 05-y · plan')
+    expect(host.writes).toEqual([])
+    expect(host.syncToasts).toEqual([expect.stringContaining('would write AGENTS.md: copy of CLAUDE.md')])
+  })
+
+  test('outside an amp project it does nothing', async ($, on) => {
+    const host = fakeHost(on, { git: { ...GIT, ...CLEAN }, files: project({ 'CLAUDE.md': '# Project\n' }) })
+    host.files.delete(`${ROOT}/${PLAN}`)
+    await $.session.start(START)
+    expect(host.writes).toEqual([])
+    expect(host.syncToasts).toEqual([])
+    expect(host.runs.filter(argv => argv[1] === '-C')).toEqual([])
+  })
+
+  test('a failing sync toasts and never breaks session start', async ($, on) => {
+    const host = fakeHost(on, { git: { ...GIT, ...CLEAN }, files: claudeMd(CONFIG, true) })
+    await $.session.start(START)
+    expect(host.syncToasts).toEqual([`amp sync failed: ${READ_ERROR}`])
+    expect((await $.command.run(STEPS_RUN)).text).toBe('amp steps pane opened: turn steps on or off for this project.')
+  })
+
+  test('a stopped mirror alerts first, with a sound; the other notes follow in one toast', async ($, on) => {
+    const host = fakeHost(on, { git: GIT, files: claudeMd(CONFIG) })
+    host.files.set(AGENTS, { text: '# Other\n', mtimeMs: 2 })
+    await $.session.start(START)
+    expect(host.syncToasts[0]).toBe('amp sync stopped: CLAUDE.md and AGENTS.md differ and there is no git repository to restore the overwritten one from; make them equal (or delete the one to drop)')
+    expect(host.sounds).toEqual([ALERT])
+    expect(host.syncToasts).toHaveLength(2)
+    expect(host.syncToasts[1]).toMatch(/^amp sync: /)
+    expect(host.syncToasts[1]).not.toContain('differ')
+    expect(host.writes.filter(w => w.path === CLAUDE || w.path === AGENTS)).toEqual([])
+  })
+
+  test('a rewritten CLAUDE.md asks for a restart', async ($, on) => {
+    const host = fakeHost(on, { git: GIT, files: new Map([[AGENTS, { text: CONFIG, mtimeMs: 1 }]]) })
+    await $.session.start(START)
+    expect(host.writes.find(w => w.path === CLAUDE)?.text).toBe(CONFIG)
+    expect(host.syncToasts).toEqual([expect.stringMatching(/wrote CLAUDE\.md: copy of AGENTS\.md; .*restart to load the new instruction file$/)])
   })
 })
