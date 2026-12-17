@@ -21,7 +21,7 @@ export const STEP_HELP: Record<Step, string> = {
 
 /** The six steps that are plain on/off rows (all but Verify). */
 const SWITCHES = STEPS.filter(step => step !== 'Verify')
-const HEADING = /^##\s+amp configuration\s*$/i
+export const HEADING = /^##\s+amp configuration\s*$/i
 const COMMENT = /^<!-- amp Verify command: (.*) -->$/
 
 type Line = { text: string; eol: string }
