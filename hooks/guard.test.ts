@@ -211,9 +211,11 @@ describe('amp read-only roles', () => {
       '@@',
       ' z',
       '*** Delete File: C:\\repo\\gone.ts',
+      '  *** Update File: src/x.ts',
+      '\t*** Move to: src/y.ts',
       '*** End Patch',
     ].join('\r\n')
-    expect(patchPaths(patch)).toEqual(['docs/new.md', 'src/a.ts', 'src/old.ts', 'src/new.ts', 'C:\\repo\\gone.ts'])
+    expect(patchPaths(patch)).toEqual(['docs/new.md', 'src/a.ts', 'src/old.ts', 'src/new.ts', 'C:\\repo\\gone.ts', 'src/x.ts', 'src/y.ts'])
     expect(patchPaths('')).toEqual([])
   })
 })

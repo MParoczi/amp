@@ -147,6 +147,9 @@ describe('amp ledger parser', () => {
     expect(activeRun([older, merged])?.key).toBe('old')
     expect(activeRun([merged])).toBeUndefined()
     expect(latestRun([])).toBeUndefined()
+    const twin = { run: parseLedger('twin', LEDGER, 'Stage: build'), mtimeMs: 100 }
+    expect(latestRun([older, twin])?.key).toBe('old')
+    expect(activeRun([older, twin])?.key).toBe('old')
   })
 
   test('stageAlert gives the gate, stopped and merged toasts, nothing for other stages', async () => {

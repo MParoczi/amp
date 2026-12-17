@@ -182,7 +182,7 @@ export function roleOfType(type: string | undefined): ReadOnlyRole | undefined {
 
 /** The paths an `apply_patch` patch touches: its Add, Update and Delete File lines and Move to targets, in order. */
 export function patchPaths(patch: string): string[] {
-  return [...patch.matchAll(/^\*\*\* (?:(?:Add|Update|Delete) File|Move to): *(\S.*?)\s*$/gm)].map(m => m[1] ?? '')
+  return [...patch.matchAll(/^[ \t]*\*\*\* (?:(?:Add|Update|Delete) File|Move to): *(\S.*?)\s*$/gm)].map(m => m[1] ?? '')
 }
 
 /** A path, absolute, `/`-separated, with `.` and `..` collapsed. */
