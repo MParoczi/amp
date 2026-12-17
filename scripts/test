@@ -551,6 +551,20 @@ cmp -s "$ROOT/skills/roadmap/templates/PROJECT.md" "$ROOT/codex/skills/roadmap/t
 holds skills/roadmap/templates/PROJECT.md '$amp:phase' '/amp:phase'
 ok
 
+case=skills-codex-only
+# the Codex-only skills: in the Codex tree alone, each over its CLI command or file, name and
+# description frontmatter only
+for s in run:'amp-hook.ts" run' steps:'amp-hook.ts" steps' models:.codex/amp.json; do
+  n=${s%%:*}; f=codex/skills/$n/SKILL.md
+  [ -f "$ROOT/$f" ] || fail "$f missing"
+  [ ! -e "$ROOT/skills/$n" ] || fail "skills/$n exists"
+  holds "$f" "${s#*:}"
+  keys=$(awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } NR > 1 { sub(/:.*/, ""); print }' "$ROOT/$f" | tr '\n' ' ')
+  [ "$keys" = 'name description ' ] || fail "$f: frontmatter keys are '$keys'"
+  grep -qxF "name: $n" "$ROOT/$f" || fail "$f: name is not $n"
+done
+ok
+
 case=lean-in-agents
 # the agents carry the lean rules, so no dispatch loads amp:lean
 holds agents/implementer.md '## Lean rules' 'Does this need to exist?' 'accessibility basics' 'data loss' 'lean: <ceiling>' 'shared code' 'calibration knobs' 'string and dynamic references'
