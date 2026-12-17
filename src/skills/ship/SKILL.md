@@ -56,8 +56,9 @@ When `Verify` is off, skip this step and every later re-verify (steps 3 and 5).
 - `node "{{claude: ${CLAUDE_PLUGIN_ROOT}/hooks/amp-hook.ts}}{{codex: <skills>/../../hooks/amp-hook.ts}}" sync`, so the PR carries both tools'
   files: it mirrors `CLAUDE.md` and `AGENTS.md` (the one edited latest wins), adds the other tool's
   settings and agent files, and commits what it wrote on the phase branch (`chore(amp): sync …`). A
-  nonzero exit (the instruction files differ in a way amp won't settle; which one wins is the
-  user's call) is a **stop** with its message.{{claude:  When `node` is missing or older than 22.18, skip it (the session-start sync still ran).}}
+  nonzero exit (the instruction files differ in a way amp won't settle, and which one wins is the
+  user's call; {{codex: or `node` is missing or older than 22.18; }}or the CLI itself failed, its
+  message on stderr) is a **stop** with its message.{{claude:  When `node` is missing or older than 22.18, skip it and say so in the final report.}}
 - `git push -u origin <branch>`.
 - **Title** (≤ 72 chars): `<type>(<NN>): <imperative outcome>`, where type is the branch prefix
   (`framework`, `feature`, `bugfix`, `hotfix`). Example: `feature(04): add aquarium profiles with

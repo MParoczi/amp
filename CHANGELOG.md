@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.2.0 — 2026-12-17
+
+- amp runs on OpenAI Codex again, beside Claude Code: `codex plugin marketplace add MParoczi/amp`,
+  then `/plugins`. The skills are called `$amp:<name>`; the four roles are Codex custom agents
+  (`.codex/agents/amp-*.toml`, `model_reasoning_effort` from each agent's effort); Codex's hooks
+  run the guardrails, the read-only roles (when the payload names the agent), the resume note and
+  the alerts through one Node entry, `hooks/amp-hook.ts` (Node ≥ 22.18). `$amp:run`,
+  `$amp:steps` and `$amp:models` stand in for the panes; model pins live in the personal,
+  never-committed `.codex/amp.json`. No `codex` binary was available: the Codex side is verified
+  against Codex's documented contract by unit and CLI tests only.
+- The two tools are interchangeable on one repository. A run started in one continues in the
+  other from the ledger and git; the ledger records each tool in a `Tool:` line.
+- A sync keeps both tools' project files: `CLAUDE.md` and `AGENTS.md` mirrored in full (the one
+  edited latest wins; it stops rather than overwrite what git can't restore, or on first adoption
+  of two different files), amp enabled in `.claude/settings.json` and `.codex/config.toml`, and
+  the Codex agents. It runs at session start (writing only on a branch that is neither the
+  default branch nor a run's), at amp:phase intake, before amp:ship's push and before
+  amp:roadmap's first commit, and commits only what it wrote, locally, as
+  `chore(amp): sync Claude Code and Codex files`.
+- amp:roadmap writes the instruction file as both `CLAUDE.md` and `AGENTS.md`, and the current
+  tool's settings file; the sync adds the other tool's.
+- `src/` and `scripts/render` return: the skills and agents are edited in `src/` and rendered into
+  the Claude tree (`skills/`, `agents/`) and the Codex tree (`codex/`); `scripts/render --check`
+  and `scripts/test` fail on drift or on one tool's mechanics in the other's tree.
+- The hooks modules use `.ts` import specifiers so Claude Code's mods loader and Node read the
+  same files; the session-start toast reports the sync's notes.
+
 ## 2.1.0 — 2026-11-15
 
 - `/amp-steps` opens the "amp steps" pane: one `on`/`off` picker per step a project can turn off

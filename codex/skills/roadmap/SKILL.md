@@ -13,12 +13,12 @@ memory of this one, so they must stand on their own.
 
 Every dispatch below is a `spawn_agent` call with `agent_type: "amp-<role>"`; spawning, resuming
 and closing follow amp:phase, Model routing. In a new project `.codex/agents/amp-<role>.toml`
-doesn't exist until the sync in step 4. Then the grill's fact-finding runs in the main session,
-recorded once as
+doesn't exist until the sync in §4 (Commit and publish). Until then, and in any project while that
+file doesn't exist, the grill's fact-finding runs in the main session, recorded once as
 `Ruling: amp-scout agent not installed yet — fact-finding done in the main session — slower, same facts`,
 and the review spawns the built-in `default` agent with the `developer_instructions` of
 `<skills>/../agents/amp-reviewer.toml` ahead of the filled template, recorded as
-`Ruling: amp-reviewer agent not installed yet — the review ran as a default agent with the reviewer's instructions — same review`.
+`Ruling: amp-reviewer agent not installed yet — the review ran as a default agent with the reviewer's instructions — same instructions, session effort`.
 
 ## Mode
 
@@ -84,7 +84,7 @@ From `templates/`:
    (`project_doc_max_bytes`).
 4. `.codex/config.toml` from `config.toml`: `model` is the session model, `model_reasoning_effort = "high"`. Merge
    into an existing file rather than replacing it. The other tool's files come from the sync in
-   step 4.
+   §4 (Commit and publish).
 5. Research notes the scouts produced go to `docs/research/` (cited by the prompts).
 6. `.gitignore` with the stack's ignores. `.amp/` ignores itself.
 

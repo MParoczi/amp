@@ -17,8 +17,10 @@ name is passed as `spawn_agent`'s `model`; `null`, like a missing key, means the
 | `escalation` | `amp-implementer` for fix rounds 4–5 and a BLOCKED retry |
 | `fallback` | the re-dispatch when a model is unavailable |
 
-1. **No file?** Tell the user to run `node "<skills>/../../hooks/amp-hook.ts" sync --init` first
-   (it creates the file), and stop. A file that is not valid JSON: report it and change nothing.
+1. **No file?** No role is pinned: to show, list all six as "session model" and stop. To set, first
+   tell the user that `node "<skills>/../../hooks/amp-hook.ts" sync --init` creates the file and
+   commits the sync's other files on the current branch (so run it on a work branch), then run it.
+   A file that is not valid JSON: report it and change nothing.
 2. **Show** the six roles with their pin, or "session model".
 3. **Set** only what the user asked: each role must be one of the six keys above (otherwise name
    them and change nothing), each value a non-empty model name or `null`. Edit only those keys of

@@ -1,9 +1,10 @@
-# amp for Claude Code
+# amp for Claude Code and Codex
 
-**amp** is a Claude Code plugin for building software in phases: you answer one requirements
-interview, then the agent works on its own to a merged pull request. It writes the spec and the
-plan, has subagents build each task with its own review, then opens the PR, waits for CI and
-merges. You choose which model runs each kind of task.
+**amp** is a plugin for Claude Code and OpenAI Codex for building software in phases: you answer
+one requirements interview, then the agent works on its own to a merged pull request. It writes the
+spec and the plan, has subagents build each task with its own review, then opens the PR, waits for
+CI and merges. You choose which model runs each kind of task. A run started in one tool can be
+continued in the other (see [Using both tools](#using-both-tools)).
 
 ```
 /amp:phase  →  grill (your one approval)  →  branch  →  spec  →  plan
@@ -14,7 +15,8 @@ merges. You choose which model runs each kind of task.
 amp combines three ideas: the relentless *Grill me* interview, the *Superpowers*
 design → plan → subagent-build discipline, and a strict economy doctrine for code and context. It
 works for any language or stack. Everything specific to a project lives in that project's
-`CLAUDE.md`.
+`CLAUDE.md`, and in `AGENTS.md`, its copy for Codex. Where this README writes `/amp:phase`, Codex
+calls the same skill `$amp:phase`, and so on.
 
 ## Contents
 
@@ -23,6 +25,7 @@ works for any language or stack. Everything specific to a project lives in that 
 - [Choosing the models](#choosing-the-models)
 - [Using amp](#using-amp)
 - [What the plugin adds to a session](#what-the-plugin-adds-to-a-session)
+- [Using both tools](#using-both-tools), and [amp on Codex](#amp-on-codex)
 - [Project configuration](#project-configuration), with the steps you can turn off there or with `/amp-steps`
 - [What runs where](#what-runs-where)
 - [Updating and removing](#updating-and-removing)
@@ -37,8 +40,16 @@ works for any language or stack. Everything specific to a project lives in that 
 - **git**, and the **GitHub CLI** (`gh`) signed in (`gh auth login`), for the PR, CI and merge
   stages. Without a remote, amp still runs everything up to the PR, then stops and tells you.
 - **bash**. Git Bash works on Windows. The bundled helper scripts are bash.
+- **For Codex:** Codex with plugin support (documented for 0.178.0; the IDE extension has no
+  plugin support), **Node ≥ 22.18** on `PATH` (amp's Codex hooks and the sync run TypeScript with
+  `node`), and Git Bash on Windows, since the bundled helper scripts are bash. Codex reads
+  `AGENTS.md` up to 32 KiB (`project_doc_max_bytes`) and has no `@import`, so keep the
+  instruction file self-contained and short. On Claude Code, Node is optional: the session-start
+  sync runs inside Claude Code, and amp:phase skips its own sync calls (with a ruling) without it.
 
 ## Install
+
+### Claude Code
 
 At a Claude Code prompt:
 
@@ -59,6 +70,17 @@ The one-line form does the same thing:
 
 Answer `y` to add the marketplace. From a shell, use `claude plugin marketplace add MParoczi/amp`
 and then `claude plugin install amp@amp`.
+
+### Codex
+
+From a shell, run `codex plugin marketplace add MParoczi/amp`. Then, in a Codex session, open
+`/plugins`, install amp, and start a new session. Codex doesn't
+trust a plugin's hooks on install: open `/hooks` and trust amp's, or its guardrails, resume note
+and alerts never run (amp:phase still runs the sync itself).
+
+**Codex status.** No real Codex run was possible while 2.2.0 was built (there was no `codex`
+binary): amp's Codex side is verified against Codex's documented contract (plugin manifest, hook
+payloads, agent files) by unit and CLI tests only. Report what behaves differently.
 
 ## Choosing the models
 
@@ -111,7 +133,8 @@ fills in the model configured for that agent's task type, and resolves `inherit`
 model. Escalation and fallback dispatches pass an explicit `model`, and the hook leaves that alone.
 The orchestrator learns those two values from a short *amp model routing* section that the plugin
 adds to the system prompt. Don't set `CLAUDE_CODE_SUBAGENT_MODEL`: it overrides every agent's
-model, so it would also override these settings.
+model, so it would also override these settings. For Codex, see
+[Models on each tool](#models-on-each-tool).
 
 ## Using amp
 
@@ -123,9 +146,10 @@ quality bar, delivery, safety rules) and has scouts research the options. It the
 - `docs/roadmap/ROADMAP.md`: the project from A to Z as numbered phases. Each phase is vertical,
   can ship on its own, and fits in one session.
 - `docs/roadmap/prompts/<NN>-<slug>.md`: one self-contained prompt per phase.
-- `CLAUDE.md` with the project's `## amp configuration`.
-- `.claude/settings.json`: the session model and high effort. amp's reviewer and implementer also
-  run at high effort, its checker and scout at medium.
+- `CLAUDE.md` and `AGENTS.md`, byte for byte equal, with the project's `## amp configuration`.
+- `.claude/settings.json`: the session model and high effort (on Codex, `.codex/config.toml`).
+  amp's reviewer and implementer also run at high effort, its checker and scout at medium. amp's
+  sync then adds the other tool's files (see [Using both tools](#using-both-tools)).
 
 A reviewer checks the result. Then amp makes the initial commit and, if you asked for one, creates
 the GitHub repository. Use `/amp:roadmap revise: <change>` to add, split, reorder or re-scope
@@ -202,6 +226,7 @@ merge, leaving the PR as the record.
 
 ## What the plugin adds to a session
 
+This section describes Claude Code; for Codex's counterparts see [amp on Codex](#amp-on-codex).
 amp's hooks module watches the run's ledger. The **active run** is the newest
 `.amp/<key>/progress.md` whose stage isn't `merged`. Every tool call and every finished turn checks
 for it again, so a run started mid-session shows up at once and a merged one drops out. Outside a
@@ -228,7 +253,8 @@ over 4 MiB, or one that can't be read, is skipped.
   line saying what does not run when the step is off, and writes every pick at once to the
   `## amp configuration` table in the `CLAUDE.md` at the repository's root. The first change adds
   whatever is missing: the file, the section, the table or the six on/off rows, with the steps you
-  did not change written as `on`. The rest of the file is kept exactly as it was. Turning `Verify`
+  did not change written as `on`. The rest of the file is kept exactly as it was, and amp's next
+  sync copies the change to `AGENTS.md` (on Codex, `$amp:steps` edits both files). Turning `Verify`
   off keeps its command in an HTML comment under the table, and turning it back on restores the
   command; with no command kept, turning it on removes the row, so the default verify applies.
   Because `/amp:phase` needs a clean working tree, a **Commit CLAUDE.md** button appears while the
@@ -289,10 +315,77 @@ non-git shell writes (`>`, `sed -i`, `rm`), because reviewers run test suites th
 An abandoned run keeps the guardrails on until its `.amp/<key>/` folder is deleted, which every
 refusal says; Claude never deletes it itself.
 
+## Using both tools
+
+**Handing a run over.** Nothing in a run belongs to one tool: the ledger (`.amp/<key>/progress.md`),
+the decisions, the spec, the plan, the branch and git are the whole state. Stop in one tool, open
+the other in the same working copy (`.amp/` never reaches git), and run `/amp:phase <key>` or
+`$amp:phase <key>`: it resumes from the ledger and `git log`, as after a crash. Each tool appends
+`Tool: claude` or `Tool: codex` to the ledger when it starts or takes over a run. Agent sessions
+don't carry over, so the taking-over tool uses fresh agents and the checker fallback. Don't run
+both tools on one repository at the same moment.
+
+**The sync.** amp keeps each tool's project files present and equal. It acts only in an amp project
+(an instruction file with `## amp configuration`, or `.amp/`, or `docs/amp/`), and writes:
+
+- `CLAUDE.md` ↔ `AGENTS.md`, mirrored in full. When one is missing it is created as a copy. When
+  they differ, the one edited latest wins and overwrites the other (an uncommitted file counts by
+  its modification time, a committed one by its last commit, sync commits aside), and the sync
+  says so. It stops instead, writing neither, when the older file has uncommitted or untracked
+  changes, outside a git repository, when both times are equal, or when the two have never been
+  equal in any commit (adopting a project that already has both): make them equal, or delete the
+  one to drop. amp:phase stops the run on that; at session start it is a warning.
+- `.claude/settings.json` and `.codex/config.toml`: amp enabled (`amp@amp`), only adding what is
+  missing. Nothing else is copied between them.
+- `.codex/agents/amp-*.toml`: amp's four agents for Codex, kept current with the plugin. A file
+  whose first line isn't amp's `# Generated by scripts/render` header is left alone, with a note.
+- `.codex/amp.json`: your personal Codex model pins. It is created once, listed in git's
+  `info/exclude`, and never committed.
+
+**When it runs.** What the sync wrote from a clean state goes into one local
+`chore(amp): sync Claude Code and Codex files` commit on the current branch; your other changes
+stay out, and the sync never pushes. At session start in both tools it writes and commits only on
+a branch that is neither the default branch nor owned by an unfinished run. On the default branch,
+a detached HEAD or a run's branch it only reports what it would write, so on `main` the other
+tool's files first appear with your first amp:phase. amp:phase checks after its pull without
+writing (a mirror stop halts the run before the grill) and syncs right after it cuts the phase
+branch, so the commit lands there. amp:ship syncs before the push, so the PR carries both files,
+and amp:roadmap syncs before its initial commit. On Codex, when the sync installs `.codex/agents`
+for the first time, Codex must be restarted once to load them: amp:phase stops once and asks.
+
+### Models on each tool
+
+The six task types are set per tool, and amp never copies a pin from one to the other, since the
+model names differ. Claude Code reads them from the plugin's settings (`/amp-models`, see
+[Choosing the models](#choosing-the-models)). Codex reads them from `.codex/amp.json`:
+`{"models": {"reviewer": "<model>", …}}`, where `null` or a missing key means the session model.
+`$amp:models` shows and edits it. Effort comes from the agent files: high for the reviewer and the
+implementer, medium for the checker and the scout.
+
+## amp on Codex
+
+The skills are the same, rendered for Codex's tools (`spawn_agent`, `update_plan`), and its hooks
+give amp the resume note, the guardrails (on `Bash` and `apply_patch`) and the alerts. Differences:
+
+- **No panes, run row or dispatch rows.** `$amp:run` prints the active run and its tasks,
+  `$amp:steps` shows or switches the steps (in both instruction files, then commits them), and
+  `$amp:models` edits the model pins.
+- **Alerts** come from amp's `Stop` hook, as a message at the end of the turn when the grill
+  summary is ready, the run stops or it merges. Codex's own `notify` setting is user-level config
+  and fires only at turn end; amp doesn't set it.
+- **No bundled agents.** Codex plugins can't ship agents, so the sync writes
+  `.codex/agents/amp-*.toml` into the project, and they are committed with it. A run started on
+  Claude Code needs one Codex restart: its first Codex resume installs the agents and stops.
+- **Read-only roles rest on the agents' instructions.** Codex can't set a sandbox per agent, and
+  its hook payload may not name the agent. The hook refuses a reviewer's, checker's or scout's
+  edits only when the payload carries the agent type; otherwise only the run guardrails apply.
+- **Questions in plain chat.** The grill asks numbered questions, recommended answer first, since
+  Codex's `request_user_input` works only in Plan mode.
+
 ## Project configuration
 
-Settings for one project go in its `CLAUDE.md`, under a `## amp configuration` heading, as a
-key → value table. Every key is optional:
+Settings for one project go in its `CLAUDE.md` (and `AGENTS.md`, which amp keeps equal), under a
+`## amp configuration` heading, as a key → value table. Every key is optional:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -357,7 +450,7 @@ or `off` counts as on: the step runs, and amp records that as a ruling.
 |---|---|---|
 | `amp:phase` | skill | entry point: intake, preflight, grill, branch, the autonomy contract |
 | `amp:grill` · `amp:design` · `amp:plan` · `amp:build` · `amp:ship` | skills | the pipeline's stages |
-| `amp:roadmap` | skill | a new project's roadmap, phase prompts and `CLAUDE.md` |
+| `amp:roadmap` | skill | a new project's roadmap, phase prompts, `CLAUDE.md` and `AGENTS.md` |
 | `amp:lean` · `amp:debug` | skills | the economy doctrine and the root-cause discipline that every stage applies |
 | `amp:implementer` | agent | one task, test first, one atomic commit, a report file, a short status reply |
 | `amp:reviewer` | agent | read-only reviews of tasks, the whole branch and documents, citing `file:line` for every finding |
@@ -365,7 +458,9 @@ or `off` counts as on: the step runs, and amp records that as a ruling.
 | `amp:scout` | agent | answers one factual question from primary sources, with citations |
 | `/amp-models` | command + pane | the model settings |
 | `/amp-run` | command + pane | the active run: stage, tasks, fix rounds, parked items, steps off |
-| `/amp-steps` | command + pane | turns the project's steps on or off in `CLAUDE.md`, and commits that file on request |
+| `/amp-steps` | command + pane | turns the project's steps on or off in `CLAUDE.md` (the sync copies it to `AGENTS.md`), and commits that file on request |
+| `$amp:run` · `$amp:steps` · `$amp:models` | Codex skills | the active run; the steps, in both instruction files; the model pins in `.codex/amp.json` |
+| amp sync | hook + CLI | keeps both tools' project files present and `CLAUDE.md` equal to `AGENTS.md` (`hooks/sync.ts`; the skills run it as `node hooks/amp-hook.ts sync`) |
 | amp run row | hook | a colored row above the prompt: `amp <key> · <stage>`, the active tasks and their fix rounds during the build, and the steps off |
 | amp resume guard | hook | tells a session on a branch an unfinished run owns to resume it with `amp:phase <key>` |
 | amp guardrails | hook | while a run is active, refuses the git and `gh` commands that skip hooks, rewrite or discard work, or bypass the PR |
@@ -385,30 +480,42 @@ writes a commit range as one diff file for a reviewer.
 /plugin uninstall amp@amp
 ```
 
-Run `/reload-plugins` (or restart) after an update.
+Run `/reload-plugins` (or restart) after an update. On Codex, `codex plugin marketplace upgrade`
+refreshes the marketplace, `/plugins` updates or removes amp, and a new session loads the change.
 
 ## Developing the plugin
 
-`skills/` and `agents/` are the plugin's source: edit them directly. There is no build step, so
-what is committed there is what Claude Code loads.
+`src/skills/` and `src/agents/` are the plugin's source. `scripts/render` renders them into two
+committed trees: `skills/` and `agents/` for Claude Code, `codex/skills/` and
+`codex/agents/amp-*.toml` for Codex. Never edit a rendered tree by hand: edit `src/` and run
+`bash scripts/render`. One tool's text goes in a `<!-- claude -->` … `<!-- /claude -->` or
+`<!-- codex -->` … `<!-- /codex -->` block (markers on their own lines), a
+`{{claude: …}}{{codex: …}}` span, or a `NAME.claude.EXT` / `NAME.codex.EXT` file. The Codex render
+also rewrites `amp:<role>` to `amp-<role>` and `/amp:` to `$amp:`.
 
 ```
-bash scripts/test                     # scripts' executable bits, manifests, skill, agent and docs text
-claude plugin validate --strict .     # manifest, marketplace and hooks module
+bash scripts/render                   # render src/ into both trees
+bash scripts/render --check           # "render: up to date", or each stale file (exit 1)
+bash scripts/test                     # render, Codex hook CLI, manifests, both trees' text, docs
 claude plugin test .                  # hooks/*.test.ts against the engine
+claude plugin validate .              # manifest, marketplace and hooks module
 claude --plugin-dir .                 # a session with this working copy loaded
 ```
 
 On a checkout with `core.filemode=false` (common on Windows), git doesn't record a new script's
 executable bit: run `git update-index --chmod=+x` on it after `git add`. `bash scripts/test` fails
-when `scripts/test` or a file in `skills/build/scripts/` isn't executable in the index.
+when `scripts/test`, `scripts/render` or a build script in `src/`, `skills/` or `codex/skills/`
+isn't executable in the index.
 
-Layout: `.claude-plugin/` (the manifest and marketplace), `skills/` and `agents/`, `scripts/test`,
-and `hooks/` (the hooks module `register.tsx` for the routing, the panes, the run hooks and the
-guards; `run.ts`, the ledger parser it reads the run with; `guard.ts`, the guardrails and
-read-only rules it checks each command and path with; their tests; and `sounds/`, the alert
-sound). The editor types for the hooks module appear in `.claude-plugin/types/` the first time a
-session loads the folder with `--plugin-dir`. That folder is git-ignored.
+Layout: `.claude-plugin/` (the Claude manifest and the marketplace both tools read),
+`.codex-plugin/plugin.json` (the Codex manifest), `src/`, the rendered `skills/`, `agents/` and
+`codex/`, `codex/hooks/hooks.json` (Codex's hooks), `scripts/render` and `scripts/test`, and
+`hooks/` (the hooks module `register.tsx` for the routing, the panes, the run hooks and the
+guards; `amp-hook.ts`, the Node entry for Codex's hooks and the skills' CLI calls; `run.ts`, the
+ledger parser; `guard.ts`, the guardrails and read-only rules; `sync.ts`, the sync; `steps.ts`,
+the step-table editor; their tests; and `sounds/`, the alert sound). The editor types for the
+hooks module appear in `.claude-plugin/types/` the first time a session loads the folder with
+`--plugin-dir`. That folder is git-ignored.
 
 ## License
 

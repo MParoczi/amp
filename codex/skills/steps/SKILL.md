@@ -24,10 +24,12 @@ Run the commands below from the repository.
 
    Stop here unless the user named a step and `on` or `off`.
 2. **Switch.** `node "<skills>/../../hooks/amp-hook.ts" steps <Step> on|off` for each switch
-   asked (the step name is case-insensitive, as in `steps task reviews off`). It edits every existing one of CLAUDE.md and
-   AGENTS.md and keeps the rest of each file byte for byte; `Verify` off keeps its command in an
-   HTML comment under the table, and on restores it. Report the lines it prints. A nonzero exit
-   is a failure: report its message, commit nothing, and stop.
+   asked (the step name is case-insensitive, as in `steps task reviews off`). It edits every
+   existing one of CLAUDE.md and AGENTS.md and keeps the rest of each file byte for byte; `Verify`
+   off keeps its command in an HTML comment under the table, and on restores it. Report the lines
+   it prints. A nonzero exit is a failure: report its message. When it changed one file and not the
+   other, name the file it changed and the one to edit by hand, and commit both (step 3) once they
+   agree; otherwise commit nothing and stop.
 3. **Commit.** amp:phase needs a clean working tree, and the sync keeps the two files the same, so
    commit both on the current branch (never push), `<files>` being those of CLAUDE.md and
    AGENTS.md that exist: `git add -- <files>`, then

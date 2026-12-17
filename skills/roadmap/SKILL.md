@@ -75,7 +75,7 @@ From `${CLAUDE_SKILL_DIR}/templates/`:
    (`project_doc_max_bytes`).
 4. `.claude/settings.json` from `settings.json`: the session model, high effort. Merge
    into an existing file rather than replacing it. The other tool's files come from the sync in
-   step 4.
+   §4 (Commit and publish).
 5. Research notes the scouts produced go to `docs/research/` (cited by the prompts).
 6. `.gitignore` with the stack's ignores. `.amp/` ignores itself.
 
