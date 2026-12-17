@@ -527,6 +527,9 @@ for t in skills codex/skills; do
   holds "$t/phase/SKILL.md" '`would write:`'
   holds "$t/grill/SKILL.md" '`would write:`' 'sync --report'
 done
+# on Windows, Codex's bash may be WSL's: the helper scripts then run through Git Bash's bash.exe
+holds codex/skills/phase/SKILL.md 'Git Bash' 'bash.exe'
+lacks skills/phase/SKILL.md 'Git Bash'
 ok
 
 case=skills-build
@@ -598,8 +601,10 @@ for d in skills agents; do none "$d" spawn_agent request_user_input '$amp:' '{{'
 ok
 
 case=readme-codex
-holds README.md 'codex plugin marketplace add MParoczi/amp' Node AGENTS.md .codex/amp.json 'Using both tools'
-lacks README.md '**amp** is a Claude Code plugin'
+holds README.md 'codex plugin marketplace add MParoczi/amp' Node AGENTS.md .codex/amp.json 'Using both tools' \
+  'before the Windows system folder'
+# the Codex Stop hook can't see a merge: amp:ship deletes the workspace in the same turn
+lacks README.md '**amp** is a Claude Code plugin' 'the run stops or it merges'
 ok
 
 case=changelog

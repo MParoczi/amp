@@ -9,7 +9,9 @@
   the alerts through one Node entry, `hooks/amp-hook.ts` (Node ≥ 22.18). `$amp:run`,
   `$amp:steps` and `$amp:models` stand in for the panes; model pins live in the personal,
   never-committed `.codex/amp.json`. No `codex` binary was available: the Codex side is verified
-  against Codex's documented contract by unit and CLI tests only.
+  against Codex's documented contract by unit and CLI tests only. On Windows, Git's `bin`
+  directory must come before the Windows system folder on `PATH`, or amp:phase calls Git Bash's
+  `bash.exe` itself when `bash` is WSL's.
 - The two tools are interchangeable on one repository. A run started in one continues in the
   other from the ledger and git; the ledger records each tool in a `Tool:` line.
 - A sync keeps both tools' project files: `CLAUDE.md` and `AGENTS.md` mirrored in full (the one

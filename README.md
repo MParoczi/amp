@@ -42,7 +42,10 @@ calls the same skill `$amp:phase`, and so on.
 - **bash**. Git Bash works on Windows. The bundled helper scripts are bash.
 - **For Codex:** Codex with plugin support (documented for 0.178.0; the IDE extension has no
   plugin support), **Node ≥ 22.18** on `PATH` (amp's Codex hooks and the sync run TypeScript with
-  `node`), and Git Bash on Windows, since the bundled helper scripts are bash. Codex reads
+  `node`), and Git Bash on Windows, since the bundled helper scripts are bash. Codex runs shell
+  commands through PowerShell there, where `bash` can be WSL's launcher in the Windows system
+  folder: put Git's `bin` directory before the Windows system folder on `PATH` (otherwise
+  amp:phase calls Git Bash's `bash.exe` explicitly when it finds WSL's). Codex reads
   `AGENTS.md` up to 32 KiB (`project_doc_max_bytes`) and has no `@import`, so keep the
   instruction file self-contained and short. On Claude Code, Node is optional: the session-start
   sync runs inside Claude Code, and amp:phase skips its own sync calls (with a ruling) without it.
@@ -380,7 +383,8 @@ give amp the resume note, the guardrails (on `Bash`), the read-only check (on `B
   `$amp:steps` shows or switches the steps (in both instruction files, then commits them), and
   `$amp:models` edits the model pins.
 - **Alerts** come from amp's `Stop` hook, as a message at the end of the turn when the grill
-  summary is ready, the run stops or it merges. Codex's own `notify` setting is user-level config
+  summary is ready or the run stops. A merge has no alert (amp:ship removes the run's workspace in
+  the same turn): its final report says so. Codex's own `notify` setting is user-level config
   and fires only at turn end; amp doesn't set it.
 - **No bundled agents.** Codex plugins can't ship agents, so the sync writes
   `.codex/agents/amp-*.toml` into the project, and they are committed with it. Codex needs one

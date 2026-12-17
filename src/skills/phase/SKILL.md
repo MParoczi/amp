@@ -53,10 +53,15 @@ the grill.
    that file is missing or the report's `would write:` line lists it (the sync would write it
    from the other file: they are mirrors). Prerequisites: if the roadmap shows earlier phases
    incomplete, tell the user and stop unless they say to proceed.
-5. `WS=$(bash "${CLAUDE_PLUGIN_ROOT}/skills/build/scripts/amp-workspace" <NN>-<slug>)`. If `$WS/progress.md`
-   or `$WS/decisions.md` already exists, **resume** at the stage they show (with `git log` and the
-   branch as ground truth) instead of restarting, and append the `Stage:` line of the stage it
-   continues (creating the ledger first, as below, if only `decisions.md` exists). Otherwise create
+5. `WS=$(bash "${CLAUDE_PLUGIN_ROOT}/skills/build/scripts/amp-workspace" <NN>-<slug>)`.
+<!-- codex -->
+   On Windows, when `bash` is WSL's (`bash --version` shows no `msys`, or `uname` no `MINGW` or
+   `MSYS`), run this and every later amp helper script with Git Bash's own `bash.exe`, in Git's
+   `bin` folder (`& "$env:ProgramFiles\Git\bin\bash.exe" <script> …`).
+<!-- /codex -->
+   If `$WS/progress.md` or `$WS/decisions.md` already exists, **resume** at the stage they show
+   (with `git log` and the branch as ground truth) instead of restarting, and append the `Stage:`
+   line of the stage it continues (creating the ledger first, as below, if only `decisions.md` exists). Otherwise create
    the ledger `$WS/progress.md` with the header `# amp ledger — <NN>-<slug>` and the line
    `Stage: grill`. Right after creating the ledger, append `Off: <names>` (the steps that are off,
    in the order of Steps a project can turn off, joined by ", ") or `Off: none`. With at least one
