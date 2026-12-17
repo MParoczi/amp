@@ -1,13 +1,14 @@
 # <Project> — Roadmap (A → Z)
 
 > **How to use this file.** The project is built as an ordered sequence of phases, one prompt file
-> each under `docs/roadmap/prompts/`. For each phase, open a **fresh Claude Code session** in this
-> repo and run `/amp:phase <NN>` (or paste the prompt file). Answer the grill; after you confirm the
+> each under `docs/roadmap/prompts/`. For each phase, open a **fresh Claude Code or Codex session**
+> in this repo and run `/amp:phase <NN>` (Codex: `$amp:phase <NN>`), or paste the prompt file. A
+> phase started in one tool can be continued in the other. Answer the grill; after you confirm the
 > summary, the session runs autonomously: design → plan → build with reviews → PR → CI → merge
 > into `main`, and it updates the status table below. Don't skip ahead: each phase assumes every
 > phase above it is Complete.
 >
-> Planning session: <YYYY-MM-DD>. Research: `docs/research/`. Rules: `CLAUDE.md`.
+> Planning session: <YYYY-MM-DD>. Research: `docs/research/`. Rules: `CLAUDE.md` / `AGENTS.md`.
 
 ## Vision
 
@@ -22,7 +23,7 @@ doctrine. Each one short, each one enforceable.>
 
 ## Process per phase (identical every time)
 
-1. `/amp:phase <NN>` in a fresh session. The **grill** is the only approval gate.
+1. `/amp:phase <NN>` (Codex: `$amp:phase <NN>`) in a fresh session. The **grill** is the only approval gate.
 2. Branch `<type>/<NN>-<slug>` from `main` (types: framework, feature, bugfix, hotfix).
 3. Spec → plan → one `amp:implementer` per task with an atomic commit, reviewed per task, and a
    final whole-branch review.

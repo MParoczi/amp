@@ -10,7 +10,7 @@ Everything here is **pre-authorized** by the grill confirmation, or by the proje
 row (amp:phase, Steps a project can turn off): push the phase branch, open the PR, re-run CI,
 merge after green (with `CI` off, after opening the PR), tag per project config, and delete the
 merged branch. Stop only for the reasons in amp:phase's autonomy contract, and follow it at every
-stop below (gh auth, verify cap, CI cap, merge protection): first append
+stop below (gh auth, sync, verify cap, CI cap, merge protection): first append
 `Stage: stopped — <what is needed>` to the ledger, only when $WS/progress.md exists.
 
 When `Tests` is off, each `amp:implementer` dispatch below (docs gap, verify fix, merge conflict)
@@ -48,6 +48,11 @@ When `Verify` is off, skip this step and every later re-verify (steps 3 and 5).
   run `! gh auth login`, or to confirm the repo to create.
 - `git fetch origin && git merge origin/$D` if D moved. Merge, never rebase (commits are already
   reviewed). Resolve conflicts through an `amp:implementer` when code is involved, then re-verify.
+- `node "${CLAUDE_PLUGIN_ROOT}/hooks/amp-hook.ts" sync`, so the PR carries both tools'
+  files: it mirrors `CLAUDE.md` and `AGENTS.md` (the one edited latest wins), adds the other tool's
+  settings and agent files, and commits what it wrote on the phase branch (`chore(amp): sync …`). A
+  nonzero exit (the instruction files differ in a way amp won't settle; which one wins is the
+  user's call) is a **stop** with its message. When `node` is missing or older than 22.18, skip it (the session-start sync still ran).
 - `git push -u origin <branch>`.
 - **Title** (≤ 72 chars): `<type>(<NN>): <imperative outcome>`, where type is the branch prefix
   (`framework`, `feature`, `bugfix`, `hotfix`). Example: `feature(04): add aquarium profiles with

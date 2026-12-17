@@ -1,6 +1,7 @@
 # Phase <NN> — <Title>
 
-> Run in a fresh session: `/amp:phase <NN>` (or paste this file).
+> Run in a fresh session: `/amp:phase <NN>` in Claude Code, `$amp:phase <NN>` in Codex (or paste
+> this file).
 > Prereq: phases <list> Complete.
 
 | Branch | `<type>/<NN>-<slug>` |
@@ -48,7 +49,7 @@ existing code this phase will build on that nothing references yet, so earlier p
 
 ## Docs to update
 
-<README / CLAUDE.md / user docs / ADRs / project skills this phase must change.>
+<README / CLAUDE.md and AGENTS.md / user docs / ADRs / project skills this phase must change.>
 
 ## Close-out
 

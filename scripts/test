@@ -531,6 +531,26 @@ for r in reviewer:high implementer:high checker:medium scout:medium; do
 done
 ok
 
+case=skills-ship-roadmap
+# ship syncs before its push and watches CI by each tool's means; roadmap writes one neutral
+# instruction file under both names, and the current tool's settings file
+for t in skills codex/skills; do holds "$t/ship/SKILL.md" 'amp-hook.ts" sync'; done
+holds skills/ship/SKILL.md run_in_background
+holds codex/skills/ship/SKILL.md 'gh run watch'
+lacks codex/skills/ship/SKILL.md run_in_background
+# files DIR NAME...: DIR holds each NAME; a NAME starting with ! must be absent
+files() { d=$1; shift; for n in "$@"; do
+  case $n in !*) [ ! -e "$ROOT/$d/${n#!}" ] || fail "$d has ${n#!}" ;; *) [ -f "$ROOT/$d/$n" ] || fail "$d lacks $n" ;; esac
+done; }
+files skills/roadmap/templates PROJECT.md settings.json '!config.toml'
+files codex/skills/roadmap/templates PROJECT.md config.toml '!settings.json'
+holds skills/roadmap/SKILL.md CLAUDE.md AGENTS.md
+holds codex/skills/roadmap/SKILL.md 'not installed yet'
+lacks codex/skills/roadmap/SKILL.md SendMessage /amp-models
+cmp -s "$ROOT/skills/roadmap/templates/PROJECT.md" "$ROOT/codex/skills/roadmap/templates/PROJECT.md" || fail "PROJECT.md differs between the trees"
+holds skills/roadmap/templates/PROJECT.md '$amp:phase' '/amp:phase'
+ok
+
 case=lean-in-agents
 # the agents carry the lean rules, so no dispatch loads amp:lean
 holds agents/implementer.md '## Lean rules' 'Does this need to exist?' 'accessibility basics' 'data loss' 'lean: <ceiling>' 'shared code' 'calibration knobs' 'string and dynamic references'
@@ -601,7 +621,7 @@ holds skills/phase/SKILL.md '## Steps a project can turn off' '| Grill |' '| Tes
   'Off: none' 'Steps off for this project:' 'read as on — only on and off are valid — the step runs' "doesn't repeat the notice" \
   'wins over the table' 'overrides any sentence' "$tests_off" 'When `Grill` is off' 'from intake when `Grill` is off' 'every reading is a guess' \
   'when `Grill` is off, a request so vague' 'but its row reads `off`, the verify command is the one in the' '`<!-- amp Verify command: … -->` line under the table'
-holds skills/roadmap/templates/CLAUDE.md '| Grill | on |' '| Tests | on |' '| Document reviews | on |' '| Task reviews | on |' '| Final review | on |' '| CI | on |'
+holds skills/roadmap/templates/PROJECT.md '| Grill | on |' '| Tests | on |' '| Document reviews | on |' '| Task reviews | on |' '| Final review | on |' '| CI | on |'
 holds skills/plan/SKILL.md 'When `Tests` is off' 'none cover it'
 holds skills/design/SKILL.md 'When `Tests` is off'
 holds skills/lean/SKILL.md 'unless the project turned the step off' 'Tests: off'

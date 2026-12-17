@@ -1,0 +1,8 @@
+# amp: the session model runs the orchestrator (grill, spec, plan, rulings, ship). amp's subagent
+# roles (amp-scout, amp-reviewer, amp-implementer, amp-checker) are Codex custom agents in
+# .codex/agents/, copied from the amp plugin by amp's sync, which also enables the plugin below.
+# Each runs on this session model unless the personal .codex/amp.json ($amp:models; never
+# committed) pins a model for it. amp-reviewer and amp-implementer run at high effort, amp-checker
+# and amp-scout at medium.
+model = "<session model chosen in the grill>"
+model_reasoning_effort = "high"

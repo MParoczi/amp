@@ -1,6 +1,6 @@
 ---
 name: roadmap
-description: Use when starting a NEW project in a blank or nearly blank folder (after the user's opening prompt), when the user asks for a project roadmap or phase plan, or when an existing amp roadmap needs revising (add, split, reorder or re-scope phases). It grills the whole project, researches the stack with scouts, and writes an A-to-Z roadmap of numbered, shippable phases. Each phase gets a self-contained prompt that `$amp:phase NN` executes in a fresh session. It also writes CLAUDE.md with the project's amp configuration and the model settings, reviews everything independently, and makes the initial commit (and GitHub repo if chosen).
+description: Use when starting a NEW project in a blank or nearly blank folder (after the user's opening prompt), when the user asks for a project roadmap or phase plan, or when an existing amp roadmap needs revising (add, split, reorder or re-scope phases). It grills the whole project, researches the stack with scouts, and writes an A-to-Z roadmap of numbered, shippable phases. Each phase gets a self-contained prompt that `$amp:phase NN` executes in a fresh session. It also writes CLAUDE.md and AGENTS.md with the project's amp configuration, the current tool's model settings and, through amp's sync, the other tool's files, reviews everything independently, and makes the initial commit (and GitHub repo if chosen).
 ---
 
 `<skills>` is the parent of this skill's directory (the directory that holds this `SKILL.md`).
@@ -10,6 +10,15 @@ description: Use when starting a NEW project in a blank or nearly blank folder (
 The roadmap describes the whole project from A to Z, as phases that each run through amp:phase as
 one branch and one merged PR. The phase prompts are the contract a future session executes with no
 memory of this one, so they must stand on their own.
+
+Every dispatch below is a `spawn_agent` call with `agent_type: "amp-<role>"`; spawning, resuming
+and closing follow amp:phase, Model routing. In a new project `.codex/agents/amp-<role>.toml`
+doesn't exist until the sync in step 4. Then the grill's fact-finding runs in the main session,
+recorded once as
+`Ruling: amp-scout agent not installed yet — fact-finding done in the main session — slower, same facts`,
+and the review spawns the built-in `default` agent with the `developer_instructions` of
+`<skills>/../agents/amp-reviewer.toml` ahead of the filled template, recorded as
+`Ruling: amp-reviewer agent not installed yet — the review ran as a default agent with the reviewer's instructions — same review`.
 
 ## Mode
 
@@ -35,10 +44,10 @@ Let the user's opening prompt and first answers shape it. The tree to cover:
   gates), versioning (default: SemVer, patch per phase, minor per milestone with an annotated tag,
   1.0.0 at release), merge method (default: merge commit)
 - project-specific safety or stop rules (e.g. "never touch production hardware before phase X")
-- models: the session model for the orchestrator, and the amp plugin's model per task type
-  (reviewer, implementer, checker, scout, escalation, fallback; `/amp-models`), reviewer and
-  implementer at high effort, checker and scout at medium. Keep the user's current settings
-  unless they want otherwise
+- models: the session model for the orchestrator, and the model each amp role runs on
+  (reviewer, implementer, checker, scout, escalation, fallback; pinned in the personal
+  `.codex/amp.json`, otherwise the session model), reviewer and implementer at high effort,
+  checker and scout at medium. Keep the user's current settings unless they want otherwise
 
 **Last grill round: the phase outline.** Propose the phase table (id, type, title, one-line
 deliverable, depends-on, milestone) and ask whether the granularity, order and cut lines are right.
@@ -69,18 +78,21 @@ From `templates/`:
 2. `docs/roadmap/prompts/<NN>-<slug>.md`, one per phase, from `phase-prompt.md`. Each prompt
    carries its own context, links to research, decisions already made (so the phase grill doesn't
    re-ask them) and the **open decisions** its grill must settle.
-3. `CLAUDE.md` from `CLAUDE.md`: project summary, binding rules, stack, and the `## amp
-   configuration` table. Only put in it what a session can't derive from the code.
-4. `.claude/settings.json` from `settings.json`: the session model, high effort. Merge into an
-   existing file rather than replacing it.
+3. `CLAUDE.md` and `AGENTS.md` from `PROJECT.md`, the two byte for byte equal: project summary,
+   binding rules, stack, and the `## amp configuration` table. Only put in it what a session can't
+   derive from the code. Keep it well under Codex's 32 KiB cap for instruction files
+   (`project_doc_max_bytes`).
+4. `.codex/config.toml` from `config.toml`: `model` is the session model, `model_reasoning_effort = "high"`. Merge
+   into an existing file rather than replacing it. The other tool's files come from the sync in
+   step 4.
 5. Research notes the scouts produced go to `docs/research/` (cited by the prompts).
 6. `.gitignore` with the stack's ignores. `.amp/` ignores itself.
 
 ## 3. Review
 
 Dispatch `amp-reviewer` with `<skills>/build/prompts/document-review.md` (mode: roadmap), passing
-ROADMAP.md, the prompts directory, CLAUDE.md and the grill decisions. Fix Critical/Important
-issues and run one confirmation re-review: resume the same reviewer via SendMessage
+ROADMAP.md, the prompts directory, AGENTS.md and the grill decisions. Fix Critical/Important
+issues and run one confirmation re-review: resume the same reviewer (amp:phase, Model routing: Resuming)
 with "Confirmation re-review: the document changed; verify each Critical/Important issue you raised
 is resolved and flag only new Critical/Important problems in the changes." If the resume fails,
 dispatch a fresh reviewer with the document-review template.
@@ -92,11 +104,18 @@ reviewed.
 
 ## 4. Commit and publish
 
-- `git init -b main` if needed. The roadmap commit is the **one exception** to branch-first: there
-  is no default branch to branch from yet. Commit to `main`:
+- `git init -b main` if needed. Then `node --version`: when `node` is missing or older than 22.18,
+  **stop**: amp's Codex hooks and sync need it. Otherwise run
+  `node "<skills>/../../hooks/amp-hook.ts" sync --init`: with no commit yet it only writes,
+  enabling amp in both tools' settings files, adding the other tool's settings file and amp's
+  Codex agents (`.codex/agents/amp-*.toml`), so the first commit holds both tools' files. A
+  nonzero exit is a **stop** with its message. Then write the role pins the grill chose into `.codex/amp.json` (`models.<role>`).
+- The roadmap commit is the **one exception** to branch-first: there is no default branch to
+  branch from yet. Commit everything to `main` (`.codex/amp.json` stays out: it is personal, and
+  the sync listed it in git's exclude file):
   `docs(roadmap): project roadmap, phase prompts and amp configuration`.
 - If the grill chose GitHub: `gh repo create <name> --<private|public> --source . --push`. This was
   confirmed in the grill, so it is pre-authorized. `gh` not authenticated → stop and ask for
   `! gh auth login`.
 - Report: the phase table, where the files are, residual rulings, and the next step: "open a
-  fresh session here and run `$amp:phase 00`".
+  fresh session here and run `$amp:phase 00`". If the sync wrote any `.codex/agents/amp-*.toml` (its `wrote:` line lists them), say the fresh session is needed once: it loads amp's agents, which were just installed.

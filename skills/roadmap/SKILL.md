@@ -1,6 +1,6 @@
 ---
 name: roadmap
-description: Use when starting a NEW project in a blank or nearly blank folder (after the user's opening prompt), when the user asks for a project roadmap or phase plan, or when an existing amp roadmap needs revising (add, split, reorder or re-scope phases). It grills the whole project, researches the stack with scouts, and writes an A-to-Z roadmap of numbered, shippable phases. Each phase gets a self-contained prompt that `/amp:phase NN` executes in a fresh session. It also writes CLAUDE.md with the project's amp configuration and the model settings, reviews everything independently, and makes the initial commit (and GitHub repo if chosen).
+description: Use when starting a NEW project in a blank or nearly blank folder (after the user's opening prompt), when the user asks for a project roadmap or phase plan, or when an existing amp roadmap needs revising (add, split, reorder or re-scope phases). It grills the whole project, researches the stack with scouts, and writes an A-to-Z roadmap of numbered, shippable phases. Each phase gets a self-contained prompt that `/amp:phase NN` executes in a fresh session. It also writes CLAUDE.md and AGENTS.md with the project's amp configuration, the current tool's model settings and, through amp's sync, the other tool's files, reviews everything independently, and makes the initial commit (and GitHub repo if chosen).
 argument-hint: "[revise: <what changes>]"
 effort: high
 ---
@@ -69,10 +69,13 @@ From `${CLAUDE_SKILL_DIR}/templates/`:
 2. `docs/roadmap/prompts/<NN>-<slug>.md`, one per phase, from `phase-prompt.md`. Each prompt
    carries its own context, links to research, decisions already made (so the phase grill doesn't
    re-ask them) and the **open decisions** its grill must settle.
-3. `CLAUDE.md` from `CLAUDE.md`: project summary, binding rules, stack, and the `## amp
-   configuration` table. Only put in it what a session can't derive from the code.
-4. `.claude/settings.json` from `settings.json`: the session model, high effort. Merge into an
-   existing file rather than replacing it.
+3. `CLAUDE.md` and `AGENTS.md` from `PROJECT.md`, the two byte for byte equal: project summary,
+   binding rules, stack, and the `## amp configuration` table. Only put in it what a session can't
+   derive from the code. Keep it well under Codex's 32 KiB cap for instruction files
+   (`project_doc_max_bytes`).
+4. `.claude/settings.json` from `settings.json`: the session model, high effort. Merge
+   into an existing file rather than replacing it. The other tool's files come from the sync in
+   step 4.
 5. Research notes the scouts produced go to `docs/research/` (cited by the prompts).
 6. `.gitignore` with the stack's ignores. `.amp/` ignores itself.
 
@@ -92,8 +95,15 @@ reviewed.
 
 ## 4. Commit and publish
 
-- `git init -b main` if needed. The roadmap commit is the **one exception** to branch-first: there
-  is no default branch to branch from yet. Commit to `main`:
+- `git init -b main` if needed. Then `node --version`: when `node` is missing or older than 22.18,
+  skip the sync and say in the report that the Codex files come with amp:phase's sync once Node ≥ 22.18 is installed. Otherwise run
+  `node "${CLAUDE_PLUGIN_ROOT}/hooks/amp-hook.ts" sync --init`: with no commit yet it only writes,
+  enabling amp in both tools' settings files, adding the other tool's settings file and amp's
+  Codex agents (`.codex/agents/amp-*.toml`), so the first commit holds both tools' files. A
+  nonzero exit is a **stop** with its message.
+- The roadmap commit is the **one exception** to branch-first: there is no default branch to
+  branch from yet. Commit everything to `main` (`.codex/amp.json` stays out: it is personal, and
+  the sync listed it in git's exclude file):
   `docs(roadmap): project roadmap, phase prompts and amp configuration`.
 - If the grill chose GitHub: `gh repo create <name> --<private|public> --source . --push`. This was
   confirmed in the grill, so it is pre-authorized. `gh` not authenticated → stop and ask for

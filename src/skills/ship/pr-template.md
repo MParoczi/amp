@@ -12,6 +12,8 @@ component tree, a shallow file tree, a diff-sketch or a small mermaid diagram.>
 <Grouped by area, one bullet per task, each naming its commit(s):>
 - **<area>**: <what changed> (`<sha>`)
 - **Deleted**: <dead code removed, and the evidence nothing referenced or claimed it; omit if none>
+- **Tool files**: <what amp's `chore(amp): sync` commits wrote (the instruction file mirrored
+  between CLAUDE.md / AGENTS.md, the other tool's settings and agent files) (`<sha>`); omit if none>
 
 ## Evidence
 
