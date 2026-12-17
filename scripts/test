@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# amp's tests: the scripts' executable bits, the manifests, that no Codex or render-pipeline trace
-# remains, then the text the skills, agents and docs must carry, and the alert sound. One
-# "ok: <case>" line per case; the first failure prints "FAIL: <case>: <detail>" and exits 1. Runs
-# from anywhere.
+# amp's tests: scripts/render on fixtures in a temp root (its path has a space), then on the real
+# repo; the scripts' executable bits and the manifests; then the text the skills, agents and docs
+# must carry, and the alert sound. One "ok: <case>" line per case; the first failure prints
+# "FAIL: <case>: <detail>" and exits 1. Runs from anywhere.
 #
 # Usage: scripts/test
 set -euo pipefail
 
 [ $# -eq 0 ] || { echo "usage: scripts/test" >&2; exit 2; }
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/amp test.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
 case=
 
 fail() { echo "FAIL: $case: $*"; exit 1; }
@@ -17,10 +19,235 @@ ok() { echo "ok: $case"; }
 holds() { f=$1; shift; for s in "$@"; do grep -qF -- "$s" "$ROOT/$f" || fail "$f lacks '$s'"; done; }
 # lacks FILE TEXT...: the repo file FILE contains no TEXT
 lacks() { f=$1; shift; for s in "$@"; do ! grep -qF -- "$s" "$ROOT/$f" || fail "$f has '$s'"; done; }
+# fx NAME: start a fresh fixture root at $fx
+fx() { fx="$tmp/$1"; mkdir -p "$fx/src/skills" "$fx/src/agents"; }
+# put PATH CONTENT: write a file under the fixture root
+put() { mkdir -p "$(dirname "$fx/$1")"; printf '%s' "$2" > "$fx/$1"; }
+# render [ARGS]: run the renderer on the fixture; sets $rc, $out (stdout) and $err (stderr)
+render() {
+  [ -f "$ROOT/scripts/render" ] || fail "scripts/render missing"
+  rc=0
+  AMP_RENDER_ROOT="$fx" bash "$ROOT/scripts/render" "$@" > "$tmp/out" 2> "$tmp/err" || rc=$?
+  out=$(cat "$tmp/out"); err=$(cat "$tmp/err")
+}
+rendered() { render; [ "$rc" -eq 0 ] || fail "render exited $rc: $err"; }
+# same PATH TEXT: the fixture file's content is exactly TEXT (trailing newlines aside)
+same() {
+  [ -f "$fx/$1" ] || fail "$1 missing"
+  want=$(printf '%s' "$2")
+  [ "$(cat "$fx/$1")" = "$want" ] || fail "$1 is '$(cat "$fx/$1")', want '$want'"
+}
+absent() { [ ! -e "$fx/$1" ] || fail "$1 should not exist"; }
+# count PATH TEXT N: the fixture file has N lines containing TEXT
+count() { [ "$(grep -cF -- "$2" "$fx/$1" || true)" -eq "$3" ] || fail "$1: want $3 lines with '$2'"; }
+
+case=render-blocks
+fx "$case"
+put src/skills/x/SKILL.md $'<!-- claude -->\nC\n<!-- /claude -->\n<!-- codex -->\nX\n<!-- /codex -->\n'
+rendered
+same skills/x/SKILL.md C
+same codex/skills/x/SKILL.md X
+ok
+
+case=render-spans
+fx "$case"
+put src/skills/x/SKILL.md $'a {{claude: one}}{{codex: two}} b\n'
+rendered
+same skills/x/SKILL.md 'a one b'
+same codex/skills/x/SKILL.md 'a two b'
+ok
+
+case=render-variants
+fx "$case"
+put src/skills/x/templates/settings.claude.json $'{}\n'
+put src/skills/x/templates/config.codex.toml $'c = 1\n'
+put src/skills/x/templates/T.claude.md $'t\n'
+rendered
+same skills/x/templates/settings.json '{}'
+same codex/skills/x/templates/config.toml 'c = 1'
+same skills/x/templates/T.md t
+absent codex/skills/x/templates/settings.json
+absent codex/skills/x/templates/T.md
+absent skills/x/templates/config.toml
+[ -z "$(find "$fx/skills" "$fx/codex" -name '*.claude.*' -o -name '*.codex.*')" ] || fail "a variant kept its tool suffix"
+ok
+
+case=render-rewrites
+fx "$case"
+line='amp:reviewer amp:implementer amp:checker amp:scout ${CLAUDE_PLUGIN_ROOT}/skills/build/x ${CLAUDE_SKILL_DIR}/scripts/y amp:phase /amp:phase 04'
+put src/skills/x/prompts/p.md "$line"$'\n'
+rendered
+same skills/x/prompts/p.md "$line"
+same codex/skills/x/prompts/p.md 'amp-reviewer amp-implementer amp-checker amp-scout <skills>/build/x scripts/y amp:phase $amp:phase 04'
+ok
+
+case=render-templates
+# project templates keep both tools' names in the Codex tree; markers still apply
+fx "$case"
+put src/skills/x/templates/P.md $'/amp:phase amp:implementer {{claude: A}}{{codex: B}}\n'
+rendered
+same skills/x/templates/P.md '/amp:phase amp:implementer A'
+same codex/skills/x/templates/P.md '/amp:phase amp:implementer B'
+ok
+
+case=render-skills-line
+# a Codex SKILL.md that uses <skills> says once, after its frontmatter, what <skills> is
+fx "$case"
+put src/skills/x/SKILL.md $'---\nname: x\ndescription: d\n---\n\n# x\n\nRun ${CLAUDE_PLUGIN_ROOT}/skills/y/s and ${CLAUDE_PLUGIN_ROOT}/skills/z/s.\n'
+put src/skills/y/SKILL.md $'---\nname: y\ndescription: d\n---\n\n# y\n'
+put src/skills/y/prompts/p.md $'${CLAUDE_PLUGIN_ROOT}/skills/x/s\n'
+rendered
+said="is the parent of this skill's directory"
+count codex/skills/x/SKILL.md "$said" 1
+l=$(sed -n 6p "$fx/codex/skills/x/SKILL.md")
+[ "$l" = "\`<skills>\` $said (the directory that holds this \`SKILL.md\`)." ] || fail "line 6 is '$l'"
+count skills/x/SKILL.md "$said" 0
+count codex/skills/y/SKILL.md "$said" 0
+count codex/skills/y/prompts/p.md "$said" 0
+ok
+
+case=render-frontmatter
+fx "$case"
+src=$'---\nname: x\ndescription: d\nargument-hint: "[a]"\neffort: high\n---\nbody\n'
+put src/skills/x/SKILL.md "$src"
+rendered
+same skills/x/SKILL.md "$src"
+same codex/skills/x/SKILL.md $'---\nname: x\ndescription: d\n---\nbody'
+ok
+
+case=render-frontmatter-markup
+fx "$case"
+put src/skills/x/SKILL.md $'---\nname: x\ndescription: d {{claude: A}}{{codex: B}}\n---\nbody\n'
+put src/agents/a.md $'---\nname: a\ndescription: d {{claude: A}}{{codex: B}}\n---\nbody\n'
+rendered
+same skills/x/SKILL.md $'---\nname: x\ndescription: d A\n---\nbody'
+same codex/skills/x/SKILL.md $'---\nname: x\ndescription: d B\n---\nbody'
+same agents/a.md $'---\nname: a\ndescription: d A\n---\nbody'
+grep -qxF 'description = "d B"' "$fx/codex/agents/amp-a.toml" || fail "amp-a.toml lacks 'description = \"d B\"'"
+ok
+
+case=render-scripts
+fx "$case"
+put src/skills/x/scripts/s $'#!/usr/bin/env bash\necho hi\n'
+chmod +x "$fx/src/skills/x/scripts/s"
+rendered
+for t in skills codex/skills; do
+  cmp -s "$fx/src/skills/x/scripts/s" "$fx/$t/x/scripts/s" || fail "$t/x/scripts/s differs"
+  [ -x "$fx/$t/x/scripts/s" ] || fail "$t/x/scripts/s is not executable"
+done
+ok
+
+case=render-toml
+# effort: becomes model_reasoning_effort; model: is dropped
+fx "$case"
+src=$'---\nname: a\ndescription: say "hi" \\ ok\nmodel: opus\neffort: high\n---\nbody é \\d\n'
+put src/agents/a.md "$src"
+put src/agents/b.md $'---\nname: b\ndescription: d\n---\nb\n'
+rendered
+same agents/a.md "$src"
+same codex/agents/amp-a.toml "# Generated by scripts/render from src/agents/a.md. Do not edit.
+name = \"amp-a\"
+description = \"say \\\"hi\\\" \\\\ ok\"
+model_reasoning_effort = \"high\"
+developer_instructions = '''
+body é \\d
+'''"
+same codex/agents/amp-b.toml "# Generated by scripts/render from src/agents/b.md. Do not edit.
+name = \"amp-b\"
+description = \"d\"
+developer_instructions = '''
+b
+'''"
+ok
+
+case=render-errors
+# bad NAME PATH CONTENT LINE: rendering CONTENT at PATH fails at LINE and keeps old outputs
+bad() {
+  fx "$case-$1"
+  put skills/x/SKILL.md old
+  put "$2" "$3"
+  render
+  [ "$rc" -eq 1 ] || fail "$1: exit $rc, want 1"
+  case $err in *"render: $2:$4:"*) ;; *) fail "$1: stderr is '$err', want 'render: $2:$4:'" ;; esac
+  same skills/x/SKILL.md old
+}
+bad unclosed src/skills/x/SKILL.md $'a\n<!-- claude -->\nb\n' 2
+bad stray src/skills/x/SKILL.md $'a\n<!-- /codex -->\n' 2
+bad nested src/skills/x/SKILL.md $'<!-- claude -->\n<!-- codex -->\n<!-- /codex -->\n<!-- /claude -->\n' 2
+bad span src/skills/x/SKILL.md $'a\nb {{codex: c\n' 2
+bad agent src/agents/a.md $'---\nname: a\ndescription: d\n---\nx \'\'\'\n' 5
+ok
+
+case=render-variant-markup
+fx "$case"
+put src/skills/x/templates/T.claude.md $'a {{claude: b}}{{codex: c}}\n'
+rendered
+same skills/x/templates/T.md 'a b'
+ok
+
+case=render-check
+fx "$case"
+put src/skills/x/SKILL.md $'s\n'
+put src/agents/a.md $'---\nname: a\ndescription: d\n---\nb\n'
+rendered
+render --check
+[ "$rc" -eq 0 ] && [ "$out" = "render: up to date" ] || fail "fresh: exit $rc, '$out'"
+# stale WHAT PATH: --check after WHAT reports PATH, then a render repairs it
+stale() {
+  render --check
+  [ "$rc" -eq 1 ] || fail "$1: exit $rc, want 1"
+  case $out in *"render: stale: $2"*) ;; *) fail "$1: output is '$out', want 'render: stale: $2'" ;; esac
+  rendered
+}
+printf 'edit\n' >> "$fx/skills/x/SKILL.md"; stale edited skills/x/SKILL.md
+rm "$fx/codex/skills/x/SKILL.md"; stale deleted codex/skills/x/SKILL.md
+put agents/extra.md $'e\n'; stale extra agents/extra.md
+ok
+
+case=render-no-src
+fx "$case"
+rm -r "$fx/src/skills"
+put skills/x/SKILL.md old
+render
+[ "$rc" -eq 1 ] || fail "exit $rc, want 1"
+same skills/x/SKILL.md old
+ok
+
+case=render-identity
+# a real source without markers renders to the Claude tree byte for byte
+[ -d "$ROOT/src/skills" ] && [ -d "$ROOT/src/agents" ] || fail "no src/skills or src/agents"
+n=0
+while IFS= read -r -d '' f; do
+  rel=${f#"$ROOT/src/"}
+  case $rel in *.claude.*|*.codex.*) continue ;; esac
+  ! grep -qE '<!-- /?(claude|codex) -->|\{\{(claude|codex):' "$f" || continue
+  cmp -s "$f" "$ROOT/$rel" || fail "$rel differs from src/$rel"
+  n=$((n + 1))
+done < <(find "$ROOT/src/skills" "$ROOT/src/agents" -type f -print0)
+[ "$n" -gt 0 ] || fail "no marker-free sources"
+ok
+
+case=render-agents
+# the real agents: reviewer and implementer at high effort, checker and scout at medium
+for r in reviewer:high implementer:high checker:medium scout:medium; do
+  a=amp-${r%%:*}; f=$ROOT/codex/agents/$a.toml
+  [ -f "$f" ] || fail "$a.toml missing"
+  grep -qxF "name = \"$a\"" "$f" || fail "$a: no name line"
+  grep -qxF "model_reasoning_effort = \"${r#*:}\"" "$f" || fail "$a: effort is not ${r#*:}"
+  ! grep -qE '^model *=' "$f" || fail "$a: has a model line"
+  grep -qxF "developer_instructions = '''" "$f" || fail "$a: no developer_instructions block"
+  [ "$(grep -cF "'''" "$f")" -eq 2 ] && [ "$(tail -n 1 "$f")" = "'''" ] || fail "$a: block not closed"
+done
+[ "$(find "$ROOT/codex/agents" -type f | wc -l)" -eq 4 ] || fail "want 4 files in codex/agents"
+ok
+
+case=render-drift
+bash "$ROOT/scripts/render" --check > "$tmp/out" 2>&1 || fail "$(cat "$tmp/out")"
+ok
 
 case=modes
-lines=$(git -C "$ROOT" ls-files -s -- scripts/test 'skills/build/scripts/*')
-[ -n "$lines" ] || fail "no tracked scripts"
+lines=$(git -C "$ROOT" ls-files -s -- scripts/test scripts/render 'skills/build/scripts/*' 'codex/skills/build/scripts/*' 'src/skills/build/scripts/*')
+printf '%s\n' "$lines" | grep -q '[[:space:]]scripts/render$' || fail "scripts/render not tracked"
 bad=$(printf '%s\n' "$lines" | grep -v '^100755 ' || true)
 [ -z "$bad" ] || fail "not 100755: $bad"
 ok
@@ -30,17 +257,6 @@ m=$ROOT/.claude-plugin/plugin.json
 grep -qF '"version": "2.1.0"' "$m" || fail "$m: version is not 2.1.0"
 ! grep -qi codex "$m" "$ROOT/.claude-plugin/marketplace.json" || fail "a manifest mentions Codex"
 [ ! -e "$ROOT/.codex-plugin" ] || fail ".codex-plugin still exists"
-ok
-
-case=claude-only
-# Codex support and the src/ render pipeline are gone (spec 07 §5.1)
-for p in codex .codex-plugin src scripts/render; do [ ! -e "$ROOT/$p" ] || fail "$p still exists"; done
-out=$(git -C "$ROOT" grep -n -i -e codex -e 'AGENTS\.md' -e '{{' -e '<!-- claude' -e spawn_agent -e request_user_input -e wait_agent -e '\$amp:' -e 'amp-<role>' -- skills agents hooks .claude-plugin || true)
-[ -z "$out" ] || fail "tool-specific text remains: $out"
-out=$(git -C "$ROOT" grep -n -e 'src/agents' -e 'src/skills' -- skills agents hooks || true)
-[ -z "$out" ] || fail "src/ reference remains: $out"
-out=$(git -C "$ROOT" grep -n -i codex -- README.md || true)
-[ -z "$out" ] || fail "README mentions Codex: $out"
 ok
 
 case=claude-mechanics
