@@ -39,10 +39,7 @@ the grill.
    Branch line, else `feature` (new capability), `bugfix` (defect fix), `hotfix` (urgent fix of
    something released or broken on the default branch), or `framework` (tooling, build, CI,
    scaffolding, process, docs structure). **Slug**: kebab-case, 2–5 words.
-3. **Read the project's amp configuration** (see below), including the steps it turns off (see
-   Steps a project can turn off), and `AGENTS.md`. Prerequisites: if the
-   roadmap shows earlier phases incomplete, tell the user and stop unless they say to proceed.
-4. **Preflight:** `git status` must be clean (otherwise **stop**: never stash or discard the user's
+3. **Preflight:** `git status` must be clean (otherwise **stop**: never stash or discard the user's
    work). Then `git fetch`, switch to the default branch, `git pull --ff-only`. Check
    `gh auth status` and that a remote exists (if not, note it; amp:ship stops there).
    Then check the project files of both tools without writing. First `node --version`: when `node`
@@ -51,6 +48,11 @@ the grill.
    `node "<skills>/../../hooks/amp-hook.ts" sync --init --report`;
    its nonzero exit (the instruction files differ in a way amp won't settle) is a **stop** with its
    message.
+4. **Read the project's amp configuration** (see below), including the steps it turns off (see
+   Steps a project can turn off), from `AGENTS.md`, or from `CLAUDE.md` when
+   that file is missing or the report's `would write:` line lists it (the sync would write it
+   from the other file: they are mirrors). Prerequisites: if the roadmap shows earlier phases
+   incomplete, tell the user and stop unless they say to proceed.
 5. `WS=$(bash "<skills>/build/scripts/amp-workspace" <NN>-<slug>)`. If `$WS/progress.md`
    or `$WS/decisions.md` already exists, **resume** at the stage they show (with `git log` and the
    branch as ground truth) instead of restarting, and append the `Stage:` line of the stage it

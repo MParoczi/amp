@@ -511,11 +511,22 @@ ok
 case=skills-pipeline
 # the pipeline skills: each tree carries its tool's mechanics, the intake sync and the Tool: line
 holds skills/phase/SKILL.md 'sync --init --report' 'Tool: claude'
-lacks skills/phase/SKILL.md spawn_agent request_user_input AGENTS.md
+lacks skills/phase/SKILL.md spawn_agent request_user_input
 holds codex/skills/phase/SKILL.md 'sync --init --report' 'Tool: codex' spawn_agent .codex/amp.json '$amp:phase' '<skills>' 'not installed yet' 'restart Codex'
 lacks codex/skills/phase/SKILL.md AskUserQuestion SendMessage CLAUDE_PLUGIN_ROOT PushNotification
-holds codex/skills/grill/SKILL.md plain
+holds codex/skills/grill/SKILL.md plain 'amp-scout agent not installed yet'
 lacks codex/skills/grill/SKILL.md AskUserQuestion
+lacks skills/grill/SKILL.md 'not installed yet'
+# intake reads the configuration after the sync report, from the other tool's file when this
+# tool's is missing or the report would write it; the grill reads it the same way
+for t in skills codex/skills; do
+  f=$ROOT/$t/phase/SKILL.md
+  r=$(grep -nF 'sync --init --report' "$f" | head -n 1 | cut -d: -f1)
+  c=$(grep -nF "Read the project's amp configuration" "$f" | head -n 1 | cut -d: -f1)
+  [ -n "$r" ] && [ -n "$c" ] && [ "$r" -lt "$c" ] || fail "$t/phase: configuration read at line '$c', sync report at line '$r'"
+  holds "$t/phase/SKILL.md" '`would write:`'
+  holds "$t/grill/SKILL.md" '`would write:`' 'sync --report'
+done
 ok
 
 case=skills-build

@@ -3,6 +3,8 @@ name: grill
 description: The amp requirements interview (Grill-me-derived). Map the work as a decision tree, ask it in frontier rounds (every question whose prerequisites are settled, each with a recommended answer), look facts up instead of asking them, sharpen vocabulary, record every decision to a file, and end with ONE confirmation gate. amp:phase and amp:roadmap run it as their first stage. Use it directly when the user says "grill me", wants a plan or idea stress-tested, or needs requirements pinned down before any work.
 ---
 
+`<skills>` is the parent of this skill's directory (the directory that holds this `SKILL.md`).
+
 # amp:grill
 
 Interview the user relentlessly until you share one understanding with nothing left silently
@@ -10,11 +12,17 @@ assumed. Finding facts is your job. Making decisions is theirs.
 
 ## 0. Before the first question
 
-Read what already answers questions: the prompt (phase prompt or request), `AGENTS.md`, the
-roadmap and its carry-forward/parked items addressed to this phase, earlier specs and ADRs, and the
+Read what already answers questions: the prompt (phase prompt or request), the instruction file,
+the roadmap and its carry-forward/parked items addressed to this phase, earlier specs and ADRs, and the
 code the work touches. A decision already fixed by any of these is **settled**. Cite it in the
 summary and don't re-ask it. Ask only where the sources leave something open, disagree with each
 other, or disagree with the code.
+
+The instruction file is `AGENTS.md`, or `CLAUDE.md` when that file is missing
+or the sync report's `would write:` line lists it (the sync would write it from the other file:
+they are mirrors). Under amp:phase, intake ran that report. Standalone, with Node ≥ 22.18, run
+`node "<skills>/../../hooks/amp-hook.ts" sync --report` first (it writes nothing);
+when it reports that the two files differ, tell the user and read both.
 
 Create `<workspace>/decisions.md` (the workspace comes from amp:phase; standalone, use
 `.amp/grill-<slug>/`). This file is the interview's memory and survives compaction.
@@ -43,6 +51,9 @@ When a question needs a fact (existing behavior, a library's API or version, a f
 CI setup), **don't ask the user**. Dispatch an `amp-scout` (several in parallel when independent)
 with a precise question and a findings path in the workspace. A running scout is an unsettled
 prerequisite: only the questions downstream of it wait, so ask the rest of the frontier now.
+While `.codex/agents/amp-scout.toml` doesn't exist (amp's agents aren't installed yet), do the
+fact-finding in the main session instead, ledgered once, when $WS/progress.md exists, as
+`Ruling: amp-scout agent not installed yet — fact-finding done in the main session — slower, same facts`.
 
 ## 3. Ask in frontier rounds
 

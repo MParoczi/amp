@@ -11,11 +11,17 @@ assumed. Finding facts is your job. Making decisions is theirs.
 
 ## 0. Before the first question
 
-Read what already answers questions: the prompt (phase prompt or request), {{claude: `CLAUDE.md`}}{{codex: `AGENTS.md`}}, the
-roadmap and its carry-forward/parked items addressed to this phase, earlier specs and ADRs, and the
+Read what already answers questions: the prompt (phase prompt or request), the instruction file,
+the roadmap and its carry-forward/parked items addressed to this phase, earlier specs and ADRs, and the
 code the work touches. A decision already fixed by any of these is **settled**. Cite it in the
 summary and don't re-ask it. Ask only where the sources leave something open, disagree with each
 other, or disagree with the code.
+
+The instruction file is {{claude: `CLAUDE.md`}}{{codex: `AGENTS.md`}}, or {{claude: `AGENTS.md`}}{{codex: `CLAUDE.md`}} when that file is missing
+or the sync report's `would write:` line lists it (the sync would write it from the other file:
+they are mirrors). Under amp:phase, intake ran that report. Standalone, with Node ≥ 22.18, run
+`node "{{claude: ${CLAUDE_PLUGIN_ROOT}/hooks/amp-hook.ts}}{{codex: <skills>/../../hooks/amp-hook.ts}}" sync --report` first (it writes nothing);
+when it reports that the two files differ, tell the user and read both.
 
 Create `<workspace>/decisions.md` (the workspace comes from amp:phase; standalone, use
 `.amp/grill-<slug>/`). This file is the interview's memory and survives compaction.
@@ -44,6 +50,11 @@ When a question needs a fact (existing behavior, a library's API or version, a f
 CI setup), **don't ask the user**. Dispatch an `amp:scout` (several in parallel when independent)
 with a precise question and a findings path in the workspace. A running scout is an unsettled
 prerequisite: only the questions downstream of it wait, so ask the rest of the frontier now.
+<!-- codex -->
+While `.codex/agents/amp-scout.toml` doesn't exist (amp's agents aren't installed yet), do the
+fact-finding in the main session instead, ledgered once, when $WS/progress.md exists, as
+`Ruling: amp-scout agent not installed yet — fact-finding done in the main session — slower, same facts`.
+<!-- /codex -->
 
 ## 3. Ask in frontier rounds
 
